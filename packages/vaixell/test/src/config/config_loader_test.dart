@@ -437,7 +437,7 @@ void main() {
         final ConfiguredPackageRule(:rule, :severity) =
             config.packageRules.single;
         expect(rule, isA<_PackageRule>());
-        expect(severity, Severity.warning);
+        expect(severity, equals(Severity.warning));
       });
 
       test(
@@ -454,9 +454,37 @@ void main() {
             [factory],
           );
           final rule = config.packageRules.single.rule as _PackageRule;
-          expect(rule.names, ['A']);
+          expect(rule.names, equals(['A']));
         },
       );
+
+      test(
+        'a package rule factory takes a severity in the long form',
+        () async {
+          final factory = PackageRuleFactory(
+            'package',
+            (options) => _PackageRule([
+              for (final name in options['names'].asList()) name.asString(),
+            ]),
+          );
+          final config = await load(
+            'vaixell:\n  rules:\n    package:\n      severity: info\n'
+            '      names: [A]\n',
+            [factory],
+          );
+          final ConfiguredPackageRule(:rule, :severity) =
+              config.packageRules.single;
+          expect((rule as _PackageRule).names, equals(['A']));
+          expect(severity, equals(Severity.info));
+        },
+      );
+
+      test('a package rule is turned off by id', () async {
+        final config = await load('vaixell:\n  rules:\n    package: off\n', [
+          const _PackageRule([]),
+        ]);
+        expect(config.packageRules, isEmpty);
+      });
 
       test('a package rule without a factory takes no options', () async {
         await expectLater(

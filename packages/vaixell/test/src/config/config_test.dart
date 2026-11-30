@@ -108,33 +108,49 @@ void main() {
           RuleSet([const _NamedRule(), packageRule]),
           options: (_) => options,
         );
-        expect(config.rules.map((r) => r.rule.id), ['named']);
+        expect(config.rules.map((r) => r.rule.id), equals(['named']));
         final ConfiguredPackageRule(:rule, :severity) =
             config.packageRules.single;
         expect(rule, same(packageRule));
-        expect(severity, Severity.info);
+        expect(severity, equals(Severity.info));
+      });
+
+      test('builds unmodifiable package rules', () {
+        final config = Config.configure(
+          RuleSet([const _PackageRule()]),
+          options: (_) => options,
+        );
         expect(config.packageRules.clear, throwsUnsupportedError);
       });
 
-      test('applies severities and recommended to package rules', () {
+      Map<String, Severity> packageSeverities(Config config) => {
+        for (final ConfiguredPackageRule(:rule, :severity)
+            in config.packageRules)
+          rule.id: severity,
+      };
+
+      test('enables the recommended package rules by default', () {
         final config = Config.configure(
           RuleSet([
             const _PackageRule(id: 'a'),
-            const _PackageRule(id: 'b'),
-            const _PackageRule(id: 'c', recommended: false),
-            const _PackageRule(id: 'd', recommended: false),
+            const _PackageRule(id: 'b', recommended: false),
           ]),
           options: (_) => options,
-          severities: const {'a': null, 'c': Severity.warning},
         );
-        expect(
-          {
-            for (final ConfiguredPackageRule(:rule, :severity)
-                in config.packageRules)
-              rule.id: severity,
-          },
-          {'b': Severity.info, 'c': Severity.warning},
+        expect(packageSeverities(config), equals({'a': Severity.info}));
+      });
+
+      test('applies the given severities to package rules, where null is '
+          'off', () {
+        final config = Config.configure(
+          RuleSet([
+            const _PackageRule(id: 'a'),
+            const _PackageRule(id: 'b', recommended: false),
+          ]),
+          options: (_) => options,
+          severities: const {'a': null, 'b': Severity.warning},
         );
+        expect(packageSeverities(config), equals({'b': Severity.warning}));
       });
 
       test('builds each package rule factory once with its options', () {
@@ -151,7 +167,7 @@ void main() {
             return options;
           },
         );
-        expect(built, ['named']);
+        expect(built, equals(['named']));
         expect(config.packageRules.single.rule, same(packageRule));
       });
 

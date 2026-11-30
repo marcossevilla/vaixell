@@ -78,6 +78,23 @@ final _factory = RuleFactory('named', (options) {
   ]);
 });
 
+/// Reports nothing, and keeps the [names] it was built with.
+final class const _NamedPackageRule(final List<String> names)
+    extends PackageRule {
+  @override
+  String get id => 'named';
+
+  @override
+  List<PackageFinding> check(DartPackage package) => const [];
+}
+
+final _packageFactory = PackageRuleFactory('named', (options) {
+  options.allowOnly({'names'});
+  return _NamedPackageRule([
+    for (final name in options['names'].asList()) name.asString(),
+  ]);
+});
+
 void main() {
   const tester = RuleTester();
 
@@ -165,17 +182,25 @@ void main() {
         );
         expect(
           findings.map((f) => '${f.path}:${f.line}:${f.column}${f.message}'),
-          [
+          equals([
             'lib/a.dart:1:2',
             'lib/a.dart:1:5b',
             'lib/a.dart:1:5c',
             'lib/a.dart:2:1',
             'pubspec.yaml:1:1',
-          ],
+          ]),
         );
       });
 
-      test('checks the package', () {
+      test('returns nothing when the rule reports nothing', () {
+        final findings = tester.checkPackage(
+          _PackageRule([]),
+          files: const {'lib/a.dart': ''},
+        );
+        expect(findings, isEmpty);
+      });
+
+      test('passes the package path and name to the rule', () {
         final rule = _PackageRule([_at('packages/app/lib/a.dart', 1, 1)]);
         final findings = tester.checkPackage(
           rule,
@@ -184,7 +209,7 @@ void main() {
         );
         expect(findings, hasLength(1));
         final package = rule.checked.single;
-        expect((package.path, package.name), ('packages/app', 'app'));
+        expect((package.path, package.name), equals(('packages/app', 'app')));
       });
 
       test('throws for a finding outside the package', () {
@@ -205,6 +230,23 @@ void main() {
         );
       });
 
+      test('throws for a finding at a path that is not normalized', () {
+        expect(
+          () => tester.checkPackage(
+            _PackageRule([_at('lib/./a.dart', 1, 1)]),
+            files: const {'lib/a.dart': ''},
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              '`package` reported `lib/./a.dart`, which is not normalized. '
+                  'Report `lib/a.dart` instead.',
+            ),
+          ),
+        );
+      });
+
       test('throws for a finding in a file that is not given', () {
         expect(
           () => tester.checkPackage(
@@ -216,6 +258,32 @@ void main() {
               (e) => e.message,
               'message',
               '`package` reported `lib/b.dart`, which does not exist.',
+            ),
+          ),
+        );
+      });
+    });
+
+    group('createPackageRule', () {
+      test('builds the package rule from the fixture', () {
+        final rule = tester.createPackageRule(
+          _packageFactory,
+          fixture: 'test/fixtures/testing/names.yaml',
+        );
+        expect((rule as _NamedPackageRule).names, equals(['A', 'B']));
+      });
+
+      test('passes no options for an empty fixture', () {
+        expect(
+          () => tester.createPackageRule(
+            _packageFactory,
+            fixture: 'test/fixtures/testing/empty.yaml',
+          ),
+          throwsA(
+            isA<ConfigException>().having(
+              (e) => '$e',
+              'toString()',
+              'test/fixtures/testing/empty.yaml:1:1: `named` needs `names`.',
             ),
           ),
         );

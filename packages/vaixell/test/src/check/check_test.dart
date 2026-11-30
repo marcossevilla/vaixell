@@ -360,11 +360,35 @@ workspace:
           rules: const [_PackageRule()],
           root: d.sandbox,
         )(gitDiff: 'HEAD');
-        expect(ids(report.violations), [
-          'package:lib/a.dart',
-          'package:pubspec.yaml',
-        ]);
-        expect(ids(report.reported), ['package:lib/a.dart']);
+        expect(
+          ids(report.violations),
+          equals(['package:lib/a.dart', 'package:pubspec.yaml']),
+        );
+        expect(ids(report.reported), equals(['package:lib/a.dart']));
+        expect(report.diff!.fixed, isEmpty);
+      });
+
+      test('reports a package rule violation as fixed', () async {
+        await d.file('pubspec.yaml', 'name: a\n').create();
+        await gitCommitAll(d.sandbox);
+        await writeLib({'a.dart': '// ignore_for_file: package\n'});
+
+        final report = await Check(
+          rules: const [_PackageRule()],
+          root: d.sandbox,
+        )(gitDiff: 'HEAD');
+        expect(report.reported, isEmpty);
+        expect(report.diff!.fixed, equals(['package:lib/a.dart']));
+      });
+
+      test('reports a package rule violation in a file added since', () async {
+        await d.file('pubspec.yaml', 'name: a\n').create();
+
+        final report = await Check(
+          rules: const [_PackageRule()],
+          root: d.sandbox,
+        )(gitDiff: 'HEAD');
+        expect(ids(report.reported), equals(['package:pubspec.yaml']));
         expect(report.diff!.fixed, isEmpty);
       });
 

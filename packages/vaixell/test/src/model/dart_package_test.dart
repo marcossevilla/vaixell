@@ -5,8 +5,8 @@ void main() {
   group(DartPackage, () {
     test('keeps its path and name', () {
       final package = DartPackage(path: 'packages/a', name: 'a');
-      expect(package.path, 'packages/a');
-      expect(package.name, 'a');
+      expect(package.path, equals('packages/a'));
+      expect(package.name, equals('a'));
     });
 
     test('has no name by default', () {

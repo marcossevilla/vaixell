@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
+import 'package:path/path.dart' as p;
 import 'package:vaixell/src/model/model.dart';
 import 'package:vaixell/src/options/option_value.dart';
 import 'package:vaixell/src/violation/violation.dart';
@@ -73,7 +74,9 @@ final class const PackageFinding({
   final String? symbol,
 }) {
   /// Creates a finding at [line] and [column] of the file at [path].
-  this;
+  this
+    : assert(line >= 1, 'Lines are 1-based.'),
+      assert(column >= 1, 'Columns are 1-based.');
 
   /// A finding at [element] of [file]. Its symbol is the element's,
   /// followed by `@qualifier` when there's one.
@@ -228,6 +231,34 @@ abstract base class const PackageRule() implements RuleEntry {
   /// This package rule itself, since it takes no options.
   @override
   PackageRule build(OptionValue options) => this;
+
+  /// The findings of [check] in [package], once their paths are known to be
+  /// its own. Vaixell and `RuleTester` call it instead of [check], so both
+  /// reject the same paths.
+  ///
+  /// Throws a [StateError] when a finding's path is outside [package] or
+  /// isn't normalized, as `lib/./a.dart` isn't, which is a bug in the rule.
+  @internal
+  @nonVirtual
+  List<PackageFinding> checkPaths(DartPackage package) {
+    final root = package.path.isEmpty ? '.' : package.path;
+    final findings = check(package);
+    for (final PackageFinding(:path) in findings) {
+      if (!p.posix.isWithin(root, path)) {
+        throw StateError(
+          '`$id` reported `$path`, which is outside the package at '
+          '`${package.path}`.',
+        );
+      }
+      if (p.posix.normalize(path) != path) {
+        throw StateError(
+          '`$id` reported `$path`, which is not normalized. Report '
+          '`${p.posix.normalize(path)}` instead.',
+        );
+      }
+    }
+    return findings;
+  }
 
   /// The findings in [package], in any order.
   List<PackageFinding> check(DartPackage package);

@@ -192,7 +192,7 @@ final class _ConfigFile(
           value,
           takesOptions: switch (rules[key.value as String]) {
             RuleFactory() || PackageRuleFactory() => true,
-            _ => false,
+            Rule() || PackageRule() || null => false,
           },
         ),
     };

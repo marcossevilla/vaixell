@@ -396,22 +396,34 @@ void f() {}
       expect(finding().toString(), equals('PackageFinding(lib/a.dart:1:2: m)'));
     });
 
+    test('have a 1-based line and column', () {
+      expect(() => finding(line: 0), throwsA(isA<AssertionError>()));
+      expect(() => finding(column: 0), throwsA(isA<AssertionError>()));
+    });
+
     group('at', () {
-      const source = "// a\n  import 'dart:async';\n";
-      final file = DartFile.parse(path: 'lib/a.dart', content: source);
-      final import = file.imports.single;
+      late DartFile file;
+      late Import import;
+
+      setUp(() {
+        file = DartFile.parse(
+          path: 'lib/a.dart',
+          content: "// a\n  import 'dart:async';\n",
+        );
+        import = file.imports.single;
+      });
 
       test("takes the file's path and the element's position and symbol", () {
         expect(
           PackageFinding.at(file, import, message: 'm'),
-          finding(line: 2, column: 3, s: 'dart:async'),
+          equals(finding(line: 2, column: 3, s: 'dart:async')),
         );
       });
 
       test('appends the qualifier to the symbol', () {
         expect(
           PackageFinding.at(file, import, message: 'm', qualifier: 'q').symbol,
-          'dart:async@q',
+          equals('dart:async@q'),
         );
       });
 
@@ -426,22 +438,24 @@ void f() {}
           message: 'm',
           qualifier: 'q',
         );
-        expect(finding.symbol, '@q');
+        expect(finding.symbol, equals('@q'));
       });
     });
 
     test('file is at the start of the file, with no symbol', () {
       expect(
+        // Not a constant, so the constructor runs when the test does.
         PackageFinding.file('pubspec.yaml', message: ['m'].single),
-        finding(path: 'pubspec.yaml', column: 1),
+        equals(finding(path: 'pubspec.yaml', column: 1)),
       );
     });
   });
 
   group(PackageRule, () {
     test('has defaults', () {
+      // Not a constant, so the constructor runs when the test does.
       final rule = _PlainPackageRule(id: ['package'].single);
-      expect(rule.defaultSeverity, Severity.error);
+      expect(rule.defaultSeverity, equals(Severity.error));
       expect(rule.recommended, isTrue);
     });
   });
@@ -451,8 +465,8 @@ void f() {}
 
     test('has defaults', () {
       final factory = PackageRuleFactory('package', create);
-      expect(factory.id, 'package');
-      expect(factory.defaultSeverity, Severity.error);
+      expect(factory.id, equals('package'));
+      expect(factory.defaultSeverity, equals(Severity.error));
       expect(factory.recommended, isTrue);
     });
 
@@ -463,7 +477,7 @@ void f() {}
         defaultSeverity: Severity.warning,
         recommended: false,
       );
-      expect(factory.defaultSeverity, Severity.warning);
+      expect(factory.defaultSeverity, equals(Severity.warning));
       expect(factory.recommended, isFalse);
     });
   });

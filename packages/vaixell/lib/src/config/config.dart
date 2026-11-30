@@ -75,21 +75,32 @@ class const Config({
           false when recommended && entry.recommended => entry.defaultSeverity,
           false => null,
         };
-    final built = [
-      for (final entry in rules.entries)
-        if (severityOf(entry) case final severity?)
-          (entry.build(options(entry.id)), severity),
-    ];
+    final configured = <ConfiguredRule>[];
+    final configuredPackage = <ConfiguredPackageRule>[];
+    for (final entry in rules.entries) {
+      final severity = severityOf(entry);
+      if (severity == null) continue;
+      final given = options(entry.id);
+      // Exhaustive over the sealed family, so a new kind of entry fails to
+      // compile here instead of being left out of the config.
+      switch (entry) {
+        case Rule():
+          configured.add(ConfiguredRule(entry.build(given), severity));
+        case RuleFactory():
+          configured.add(ConfiguredRule(entry.build(given), severity));
+        case PackageRule():
+          configuredPackage.add(
+            ConfiguredPackageRule(entry.build(given), severity),
+          );
+        case PackageRuleFactory():
+          configuredPackage.add(
+            ConfiguredPackageRule(entry.build(given), severity),
+          );
+      }
+    }
     return Config(
-      rules: List.unmodifiable([
-        for (final (rule, severity) in built)
-          if (rule case final Rule rule) ConfiguredRule(rule, severity),
-      ]),
-      packageRules: List.unmodifiable([
-        for (final (rule, severity) in built)
-          if (rule case final PackageRule rule)
-            ConfiguredPackageRule(rule, severity),
-      ]),
+      rules: List.unmodifiable(configured),
+      packageRules: List.unmodifiable(configuredPackage),
       parseErrorSeverity: severities[parseErrorId] ?? Severity.error,
       exclude: List.unmodifiable(exclude),
       root: root,
