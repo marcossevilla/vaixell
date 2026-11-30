@@ -4,8 +4,13 @@ vaixell checks Dart files by parsing them, without resolving types or running
 `pub get`. The `recommended` preset, which runs when a package has no
 `vaixell:` config, enables every rule below at its default severity.
 
-Files with a generated suffix, such as `.g.dart`, `.freezed.dart` or
-`.mocks.dart`, are never checked.
+These files are never checked:
+
+- Files with a generated suffix, such as `.g.dart`, `.freezed.dart` or
+  `.mocks.dart`.
+- Files that match a glob under `analyzer: exclude:` in the
+  `analysis_options.yaml` that the package's `vaixell:` config comes from.
+- Files that match a glob under `vaixell: exclude:`.
 
 | Rule                                                      | Default | Description                                            |
 | --------------------------------------------------------- | ------- | ------------------------------------------------------ |
@@ -54,6 +59,8 @@ vaixell:
   Options are only valid for rules that take them; anything else is an
   error at its line.
 - `exclude`: globs, relative to the package, for files that aren't checked.
+  The globs under `analyzer: exclude:` in the same file apply too, so there's
+  no need to repeat them.
 
 Unknown keys, rules and presets are errors. `parse-error` can't be turned off.
 
