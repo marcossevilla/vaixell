@@ -5,5 +5,5 @@ abstract final class CliPackage {
 
   /// The current version of the CLI, kept in sync with `pubspec.yaml` by
   /// release-please.
-  static const String version = '0.1.0'; // x-release-please-version
+  static const String version = '0.1.0-dev.2'; // x-release-please-version
 }
