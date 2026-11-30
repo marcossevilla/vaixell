@@ -620,7 +620,11 @@ class User {
     });
 
     group('static toJson methods', () {
-      test('are told to delegate on annotated classes', () {
+      const message =
+          '`User.toJson` is static. Make it an instance method, '
+          r'`Map<String, dynamic> toJson() => _$UserToJson(this);`.';
+
+      test('are told to become instance methods on annotated classes', () {
         final findings = _tester.checkSource(rule, '''
 @JsonSerializable()
 class User {
@@ -628,17 +632,10 @@ class User {
 }
 ''');
         expect(findings.map((f) => f.symbol), equals(['User.toJson']));
-        expect(
-          findings.single.message,
-          equals(
-            '`User.toJson` is written by hand. Return '
-            r'`_$UserToJson(this)` instead. Use a `JsonConverter` for '
-            'fields that need custom parsing.',
-          ),
-        );
+        expect(findings.single.message, equals(message));
       });
 
-      test('are told to annotate on unannotated classes', () {
+      test('are told to become instance methods on unannotated classes', () {
         expect(
           _tester
               .checkSource(
@@ -647,18 +644,24 @@ class User {
               )
               .single
               .message,
-          equals(
-            '`User.toJson` is written by hand. Annotate `User` with '
-            r'`@JsonSerializable()` and delegate to `_$UserToJson`. Use a '
-            '`JsonConverter` for fields that need custom parsing.',
-          ),
+          equals(message),
         );
       });
 
-      test('are left to the compiler on annotated classes when they '
-          'delegate', () {
-        // `this` doesn't compile in a static member, so the compiler
-        // reports it instead.
+      test('name the generated function without leading underscores', () {
+        expect(
+          _tester
+              .checkSource(
+                rule,
+                'class _User { static Map<String, dynamic> toJson() => {}; }',
+              )
+              .single
+              .message,
+          endsWith(r'=> _$UserToJson(this);`.'),
+        );
+      });
+
+      test('are flagged on annotated classes with a delegating body', () {
         expect(
           symbols(r'''
 @JsonSerializable()
@@ -666,7 +669,7 @@ class User {
   static Map<String, dynamic> toJson() => _$UserToJson(this);
 }
 '''),
-          isEmpty,
+          equals(['User.toJson']),
         );
       });
     });
