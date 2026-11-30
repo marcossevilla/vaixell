@@ -23,6 +23,10 @@ generates that code from the class itself. This rule reports:
 - A static `fromJson` method, since json_serializable expects a factory
   constructor. `static-method` reports it too. Make it a factory
   constructor rather than an instance method, which neither rule checks.
+- A static `toJson` method, since json_serializable expects an instance
+  method and `this` isn't available in a static one. `static-method`
+  reports it too. Make it an instance method,
+  `Map<String, dynamic> toJson() => _$<Class>ToJson(this);`.
 - A generative `fromJson` constructor, including a primary one such as
   `class const User.fromJson(...)`, since it can't return the generated
   function. Make it a factory constructor.
