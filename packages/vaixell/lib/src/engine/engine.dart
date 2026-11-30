@@ -37,6 +37,8 @@ class const Engine() {
   ///
   /// Then it runs the package rules enabled in each package's config once,
   /// on the package. Their findings can be in any file of the package.
+  /// Those in generated or excluded files, or in checked files that don't
+  /// parse, are dropped, and ignore comments apply to those in Dart files.
   ///
   /// Returns the violations in an unmodifiable list, sorted by path, line
   /// and column, and at the same position in the order of the rules, then
@@ -50,10 +52,17 @@ class const Engine() {
   }) async {
     final byPath = SplayTreeMap<String, List<_Found>>();
     for (final package in packages) {
+      final checked = <String, DartFile>{};
       for (final path in await _dartFiles(tree, package)) {
-        byPath[path] = _check(package, path, await tree.read(path));
+        final file = _parse(package, path, await tree.read(path));
+        checked[path] = file;
+        byPath[path] = _check(package, file);
       }
-      for (final (path, found) in await _packageFindings(tree, package)) {
+      for (final (path, found) in await _packageFindings(
+        tree,
+        package,
+        checked,
+      )) {
         (byPath[path] ??= []).add(found);
       }
     }
@@ -93,20 +102,23 @@ class const Engine() {
       for (final path in await tree.listFiles(
         p.posix.join(package.path, 'lib'),
       ))
-        if (path.endsWith('.dart') &&
-            !_generatedSuffixes.any(path.endsWith) &&
-            !package.config.excludes(path))
-          path,
+        if (path.endsWith('.dart') && !_skips(package, path)) path,
     ];
   }
 
-  List<_Found> _check(Package package, String path, String content) {
-    final file = DartFile.parse(
-      path: path,
-      content: content,
-      packageRoot: package.path,
-      packageName: package.name,
-    );
+  /// Whether [path] is generated or excluded by the config of [package].
+  bool _skips(Package package, String path) =>
+      _generatedSuffixes.any(path.endsWith) || package.config.excludes(path);
+
+  DartFile _parse(Package package, String path, String content) =>
+      DartFile.parse(
+        path: path,
+        content: content,
+        packageRoot: package.path,
+        packageName: package.name,
+      );
+
+  List<_Found> _check(Package package, DartFile file) {
     return switch (file.errors) {
       [] => _findings(file, package.config.rules),
       final errors => [_parseError(package, file, errors)],
@@ -128,17 +140,28 @@ class const Engine() {
   }
 
   /// The findings of the package rules of [package], by path, in the order
-  /// of the rules.
+  /// of the rules, without those [_drops] leaves out. [checked] holds the
+  /// files the rules checked, by path.
   Future<List<(String, _Found)>> _packageFindings(
     SourceTree tree,
     Package package,
+    Map<String, DartFile> checked,
   ) async {
     final dartPackage = DartPackage(path: package.path, name: package.name);
+    final unchecked = <String, DartFile>{};
+    Future<DartFile> read(String path) async =>
+        checked[path] ??
+        (unchecked[path] ??= _parse(package, path, await tree.read(path)));
     final found = <(String, _Found)>[];
     for (final ConfiguredPackageRule(:rule, :severity)
         in package.config.packageRules) {
       for (final finding in rule.check(dartPackage)) {
         await _checkPath(tree, package, rule, finding.path);
+        if (_skips(package, finding.path)) continue;
+        if (finding.path.endsWith('.dart') &&
+            _drops(rule, finding, await read(finding.path), checked)) {
+          continue;
+        }
         found.add((
           finding.path,
           _Found(
@@ -154,6 +177,18 @@ class const Engine() {
     }
     return found;
   }
+
+  /// Whether [finding] of [rule] in [file] is left out: [file] was
+  /// [checked] and doesn't parse, so it only gets a `parse-error`, or an
+  /// ignore comment turns [finding] off.
+  bool _drops(
+    PackageRule rule,
+    PackageFinding finding,
+    DartFile file,
+    Map<String, DartFile> checked,
+  ) =>
+      (checked.containsKey(file.path) && file.errors.isNotEmpty) ||
+      Ignores.of(file).turnsOff(rule.id, line: finding.line);
 
   /// Throws a [StateError] when [path], which [rule] reported, isn't a file
   /// of [package].

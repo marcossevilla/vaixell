@@ -664,6 +664,81 @@ class {
         ]);
       });
 
+      test('are turned off by ignore comments in Dart files', () async {
+        final tree = MemorySourceTree({
+          'lib/a.dart': '// ignore: package\nclass A {}\nclass B {}\n',
+          'test/a_test.dart': '// ignore_for_file: package\n',
+          'test/b_test.dart': '',
+          'README.md': '// ignore: package\n\n',
+        });
+        final violations = await const Engine().run(
+          tree: tree,
+          packages: [
+            Package(
+              path: '',
+              config: Config(
+                rules: const [],
+                packageRules: [
+                  ConfiguredPackageRule(
+                    _PackageFindingsRule([
+                      at('lib/a.dart', 2, symbol: 'A'),
+                      at('lib/a.dart', 3, symbol: 'A'),
+                      at('test/a_test.dart', 1),
+                      at('README.md', 2),
+                    ]),
+                    Severity.error,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+        expect(violations.map((v) => v.id), [
+          'package:README.md',
+          'package:lib/a.dart:A',
+        ]);
+        expect(violations.last.line, 3);
+        expect(tree.reads, ['lib/a.dart', 'test/a_test.dart']);
+      });
+
+      test('are dropped in excluded and generated files', () async {
+        final violations = await _run(
+          {
+            'lib/a.dart': '',
+            'lib/a.g.dart': '',
+            'lib/legacy/b.dart': '',
+            'test/b.mocks.dart': '',
+          },
+          config: Config(
+            rules: const [],
+            packageRules: [
+              ConfiguredPackageRule(
+                _PackageFindingsRule([
+                  at('lib/a.dart', 1),
+                  at('lib/a.g.dart', 1),
+                  at('lib/legacy/b.dart', 1),
+                  at('test/b.mocks.dart', 1),
+                ]),
+                Severity.error,
+              ),
+            ],
+            exclude: [Glob('lib/legacy/**')],
+          ),
+        );
+        expect(violations.map((v) => v.path), ['lib/a.dart']);
+      });
+
+      test('are dropped in checked files with syntax errors', () async {
+        final violations = await runPackage(
+          {'lib/a.dart': 'class {\n', 'test/a_test.dart': 'class {\n'},
+          [at('lib/a.dart', 1), at('test/a_test.dart', 1)],
+        );
+        expect(violations.map((v) => '${v.rule} ${v.path}'), [
+          'parse-error lib/a.dart',
+          'package test/a_test.dart',
+        ]);
+      });
+
       test('throw a StateError for a path outside the package', () async {
         final rule = _PackageFindingsRule([at('lib/b.dart', 1)]);
         await expectLater(
