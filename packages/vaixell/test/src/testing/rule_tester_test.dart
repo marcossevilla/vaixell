@@ -53,6 +53,24 @@ final class const _NamedRule(final List<String> names)
   };
 }
 
+/// Reports [findings], and records the packages it reads.
+final class _PackageRule(final List<PackageFinding> findings)
+    extends PackageRule {
+  final List<DartPackage> checked = [];
+
+  @override
+  String get id => 'package';
+
+  @override
+  List<PackageFinding> check(DartPackage package) {
+    checked.add(package);
+    return findings;
+  }
+}
+
+PackageFinding _at(String path, int line, int column, [String message = '']) =>
+    PackageFinding(path: path, line: line, column: column, message: message);
+
 final _factory = RuleFactory('named', (options) {
   options.allowOnly({'names'});
   return _NamedRule([
@@ -127,6 +145,77 @@ void main() {
                 startsWith('`lib/a.dart` has syntax errors:\n  2:7: '),
                 contains('\n  3:1: '),
               ),
+            ),
+          ),
+        );
+      });
+    });
+
+    group('checkPackage', () {
+      test('sorts the findings by path, line and column, keeping ties', () {
+        final findings = tester.checkPackage(
+          _PackageRule([
+            _at('pubspec.yaml', 1, 1),
+            _at('lib/a.dart', 2, 1),
+            _at('lib/a.dart', 1, 5, 'b'),
+            _at('lib/a.dart', 1, 2),
+            _at('lib/a.dart', 1, 5, 'c'),
+          ]),
+          files: const {'lib/a.dart': '', 'pubspec.yaml': ''},
+        );
+        expect(
+          findings.map((f) => '${f.path}:${f.line}:${f.column}${f.message}'),
+          [
+            'lib/a.dart:1:2',
+            'lib/a.dart:1:5b',
+            'lib/a.dart:1:5c',
+            'lib/a.dart:2:1',
+            'pubspec.yaml:1:1',
+          ],
+        );
+      });
+
+      test('checks the package', () {
+        final rule = _PackageRule([_at('packages/app/lib/a.dart', 1, 1)]);
+        final findings = tester.checkPackage(
+          rule,
+          files: const {'lib/a.dart': ''},
+          package: const TestPackage(path: 'packages/app', name: 'app'),
+        );
+        expect(findings, hasLength(1));
+        final package = rule.checked.single;
+        expect((package.path, package.name), ('packages/app', 'app'));
+      });
+
+      test('throws for a finding outside the package', () {
+        expect(
+          () => tester.checkPackage(
+            _PackageRule([_at('lib/a.dart', 1, 1)]),
+            files: const {'lib/a.dart': ''},
+            package: const TestPackage(path: 'packages/app'),
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              '`package` reported `lib/a.dart`, which is outside the '
+                  'package at `packages/app`.',
+            ),
+          ),
+        );
+      });
+
+      test('throws for a finding in a file that is not given', () {
+        expect(
+          () => tester.checkPackage(
+            _PackageRule([_at('lib/b.dart', 1, 1)]),
+            files: const {'lib/a.dart': ''},
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              '`package` reported `lib/b.dart`, which does not exist.',
             ),
           ),
         );

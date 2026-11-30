@@ -7,8 +7,9 @@ import 'package:vaixell/src/options/config_exception.dart';
 import 'package:vaixell/src/options/option_value.dart';
 import 'package:vaixell/src/rules/rule.dart';
 
-/// Where [RuleTester.checkSource] places its file: the package directory,
-/// relative to the repository root, and its `pubspec.yaml` name.
+/// The package that [RuleTester.checkSource] places its file in, or that
+/// [RuleTester.checkPackage] checks: its directory, relative to the
+/// repository root, and its `pubspec.yaml` name.
 ///
 /// The testing API has its own type because the package types vaixell
 /// discovers and checks aren't part of its public API.
@@ -59,6 +60,52 @@ final class const RuleTester() {
     mergeSort(findings, compare: (a, b) => a.offset.compareTo(b.offset));
     return findings;
   }
+
+  /// The findings of [rule] in [package], made of [files] by path relative
+  /// to the package, sorted by path, line and column. Their paths are
+  /// relative to the repository root, the form vaixell reports.
+  ///
+  /// Throws a [StateError] when a finding is outside [package] or in a file
+  /// that isn't one of [files], as vaixell does.
+  List<PackageFinding> checkPackage(
+    PackageRule rule, {
+    required Map<String, String> files,
+    TestPackage package = const TestPackage(path: ''),
+  }) {
+    final paths = {
+      for (final path in files.keys) p.posix.join(package.path, path),
+    };
+    final root = package.path.isEmpty ? '.' : package.path;
+    final findings = rule.check(
+      DartPackage(path: package.path, name: package.name),
+    );
+    for (final PackageFinding(:path) in findings) {
+      if (!p.posix.isWithin(root, path)) {
+        throw StateError(
+          '`${rule.id}` reported `$path`, which is outside the package at '
+          '`${package.path}`.',
+        );
+      }
+      if (!paths.contains(path)) {
+        throw StateError(
+          '`${rule.id}` reported `$path`, which does not exist.',
+        );
+      }
+    }
+    final sorted = [...findings];
+    mergeSort(sorted, compare: _byPosition);
+    return sorted;
+  }
+
+  /// Orders findings by path, line and column, keeping ties in order.
+  static int _byPosition(PackageFinding a, PackageFinding b) =>
+      switch (a.path.compareTo(b.path)) {
+        0 => switch (a.line.compareTo(b.line)) {
+          0 => a.column.compareTo(b.column),
+          final order => order,
+        },
+        final order => order,
+      };
 
   /// The rule [factory] builds from the options in the YAML file at
   /// [fixture]: the rule's entry in config, without `severity`. An empty
