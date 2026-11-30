@@ -66,6 +66,29 @@ void main() {
         expect(violation.severity, equals(Severity.warning));
       });
 
+      test('skips the files that analyzer: exclude: lists', () async {
+        await d.dir('lib/src', [
+          d.dir('generated', [d.file('l10n.dart', 'void lookup() {}\n')]),
+          d.file('legacy.dart', 'void legacy() {}\n'),
+          d.file('a.dart', 'void foo() {}\n'),
+        ]).create();
+        await d
+            .file(
+              'analysis_options.yaml',
+              'analyzer:\n'
+                  '  exclude:\n'
+                  '    - lib/src/generated/*\n'
+                  '    - "**/*.pb.dart"\n'
+                  'vaixell:\n'
+                  '  include: recommended\n'
+                  '  exclude: [lib/src/legacy.dart]\n',
+            )
+            .create();
+        expect(ids((await check()).violations), [
+          'top-level-function:lib/src/a.dart:foo',
+        ]);
+      });
+
       test('throws a $ConfigException on an invalid config', () async {
         await d
             .file('analysis_options.yaml', 'vaixell:\n  rulez: {}\n')

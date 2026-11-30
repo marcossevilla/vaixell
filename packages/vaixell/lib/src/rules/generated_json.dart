@@ -9,9 +9,9 @@ import 'package:vaixell/src/violation/violation.dart';
 /// A `fromJson` constructor or `toJson` method passes when its class is
 /// annotated with `@JsonSerializable` and its body only returns
 /// `_$<Class>FromJson(json, …)` or `_$<Class>ToJson(this, …)`. Static
-/// `fromJson` methods and generative `fromJson` constructors are always
-/// reported. Enums' `fromJson` and `toJson` members are always reported
-/// too, since enums use `@JsonEnum` and `@JsonValue`.
+/// `fromJson` and `toJson` methods and generative `fromJson` constructors
+/// are always reported. Enums' `fromJson` and `toJson` members are always
+/// reported too, since enums use `@JsonEnum` and `@JsonValue`.
 ///
 /// Abstract and external members aren't reported, and neither are helpers
 /// that convert another value, such as HydratedBloc overrides and
@@ -119,19 +119,25 @@ final class _ClassJson(
       'factory ${type.name}.fromJson(Map<String, dynamic> $input) => '
       '$generated($input);';
 
+  /// The instance method json_serializable expects.
+  String get instanceMethod =>
+      'Map<String, dynamic> toJson() => $generated($input);';
+
   /// The finding for [member], or `null` when the class is annotated and
-  /// [member] is a factory or method that returns [generated].
-  Finding? get finding => switch (notFactory ?? handWritten) {
+  /// [member] is a factory or instance method that returns [generated].
+  Finding? get finding => switch (wrongKind ?? handWritten) {
     null => null,
     final message => Finding.at(member, message: message),
   };
 
   /// Why [member] can't be generated whatever its body, as a static
-  /// `fromJson` method or a generative `fromJson` constructor, or `null`
-  /// when it can.
-  String? get notFactory => switch (member) {
+  /// method or a generative `fromJson` constructor, or `null` when it can.
+  String? get wrongKind => switch (member) {
     Method(isStatic: true) when isFromJson =>
       '`$symbol` is a method. Make it a factory constructor, `$factory`.',
+    Method(isStatic: true) =>
+      '`$symbol` is static. Make it an instance method, '
+          '`$instanceMethod`.',
     Constructor(isFactory: false) when isFromJson =>
       "`$symbol` is a generative constructor, which can't return the "
           'generated function. $_factorySteps a factory constructor, '
