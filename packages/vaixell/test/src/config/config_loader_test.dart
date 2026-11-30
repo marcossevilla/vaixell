@@ -141,6 +141,57 @@ void main() {
         expect(config.excludes('lib/src/a.dart'), isFalse);
       });
 
+      group('analyzer exclude', () {
+        test('skips the files it lists, with vaixell exclude', () async {
+          final config = await _load(
+            'analyzer:\n'
+            '  exclude:\n'
+            '    - lib/src/generated/*\n'
+            '    - "**/*.pb.dart"\n'
+            'vaixell:\n'
+            '  exclude: [lib/legacy/**]\n',
+          );
+          expect(config.excludes('lib/src/generated/l10n.dart'), isTrue);
+          expect(config.excludes('lib/src/user.pb.dart'), isTrue);
+          expect(config.excludes('lib/legacy/a.dart'), isTrue);
+          expect(config.excludes('lib/src/a.dart'), isFalse);
+        });
+
+        test('applies with an empty vaixell key', () async {
+          final config = await _load(
+            'analyzer:\n  exclude: [lib/gen/**]\nvaixell:\n',
+          );
+          expect(config.excludes('lib/gen/a.dart'), isTrue);
+        });
+
+        test('is relative to the config file', () async {
+          final config = (await ConfigLoader(
+            MemorySourceTree({
+              'pkg/analysis_options.yaml':
+                  'analyzer:\n  exclude: [lib/gen/**]\nvaixell:\n',
+            }),
+            RuleSet(Recommended.rules),
+          ).loadIfPresent(path: 'pkg/analysis_options.yaml'))!;
+          expect(config.excludes('pkg/lib/gen/a.dart'), isTrue);
+          expect(config.excludes('lib/gen/a.dart'), isFalse);
+        });
+
+        final ignored = <String, String>{
+          'no analyzer key': 'vaixell:\n',
+          'an empty analyzer key': 'analyzer:\nvaixell:\n',
+          'a non-map analyzer key': 'analyzer: 1\nvaixell:\n',
+          'no exclude key': 'analyzer:\n  errors: {}\nvaixell:\n',
+          'a non-list exclude': 'analyzer:\n  exclude: lib/a.dart\nvaixell:\n',
+          'a non-string item': 'analyzer:\n  exclude: [1]\nvaixell:\n',
+          'an invalid glob': 'analyzer:\n  exclude: ["lib/[a"]\nvaixell:\n',
+        };
+        for (final MapEntry(key: name, value: yaml) in ignored.entries) {
+          test('excludes nothing with $name', () async {
+            expect((await _load(yaml)).exclude, isEmpty);
+          });
+        }
+      });
+
       group('loadIfPresent', () {
         test('returns null without a vaixell key', () async {
           for (final files in [

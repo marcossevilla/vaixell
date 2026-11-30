@@ -10,8 +10,9 @@ import 'package:yaml/yaml.dart';
 
 /// Loads the `vaixell:` section of `analysis_options.yaml`.
 ///
-/// Only the `vaixell:` key is read. The analyzer's own top-level `include:`
-/// is never followed, so the target repo needs no `pub get`.
+/// Only the `vaixell:` key and `analyzer: exclude:` are read. The analyzer's
+/// own top-level `include:` is never followed, so the target repo needs no
+/// `pub get`.
 class const ConfigLoader(
   /// The tree that holds the config files.
   final SourceTree tree,
@@ -37,22 +38,48 @@ class const ConfigLoader(
   }
 }
 
-/// One config file at [path], with its `vaixell:` [section].
+/// One config file at [path], with its `vaixell:` [section] and the globs
+/// of its `analyzer: exclude:`.
 final class _ConfigFile(
   /// The path of the file, for error locations and the exclude root.
   final String path,
 
   /// The `vaixell:` section, or `null` when the file has no `vaixell:` key.
   final YamlNode? section,
+
+  /// The globs under `analyzer: exclude:`, for files that aren't checked.
+  final List<Glob> analyzerExclude,
 ) {
   /// Parses [content] as the config file at [path].
   ///
   /// Throws a [ConfigException] when [content] isn't valid YAML.
   factory parse(String path, String content) =>
-      _ConfigFile(path, switch (content.parseYaml(path: path)) {
-        final YamlMap root => root.nodes['vaixell'],
-        _ => null,
-      });
+      switch (content.parseYaml(path: path)) {
+        final YamlMap root => _ConfigFile(
+          path,
+          root.nodes['vaixell'],
+          _analyzerExclude(root.nodes['analyzer']),
+        ),
+        _ => _ConfigFile(path, null, const []),
+      };
+
+  /// The globs under `exclude:` in the `analyzer:` section at [node].
+  ///
+  /// The analyzer validates its own section, so anything that isn't a valid
+  /// glob is skipped rather than reported.
+  static List<Glob> _analyzerExclude(YamlNode? node) => [
+    if (node case YamlMap(nodes: {'exclude': YamlList(:final nodes)}))
+      for (final item in nodes)
+        if (item.value case final String pattern) ?_tryGlob(pattern),
+  ];
+
+  static Glob? _tryGlob(String pattern) {
+    try {
+      return Glob(pattern, context: p.posix);
+    } on FormatException {
+      return null;
+    }
+  }
 
   static const List<String> _keys = ['include', 'rules', 'exclude'];
   static const String _recommended = 'recommended';
@@ -123,7 +150,7 @@ final class _ConfigFile(
         overrides[id]?.options(path) ??
         YamlOptionValue.empty(name: id, path: path, at: section),
     recommended: recommended,
-    exclude: exclude,
+    exclude: [...analyzerExclude, ...exclude],
     root: _root,
   );
 
