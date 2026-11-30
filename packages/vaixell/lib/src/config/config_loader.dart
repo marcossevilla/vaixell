@@ -163,7 +163,10 @@ final class _ConfigFile(
         _id(key as YamlNode, rules.configIds): _rule(
           key,
           value,
-          takesOptions: rules[key.value as String] is RuleFactory,
+          takesOptions: switch (rules[key.value as String]) {
+            RuleFactory() || PackageRuleFactory() => true,
+            _ => false,
+          },
         ),
     };
   }

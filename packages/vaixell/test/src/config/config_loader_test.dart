@@ -44,6 +44,14 @@ final class const _OptInRule() extends Rule {
   bool get recommended => false;
 }
 
+final class const _PackageRule(final List<String> names) extends PackageRule {
+  @override
+  String get id => 'package';
+
+  @override
+  List<PackageFinding> check(DartPackage package) => const [];
+}
+
 void main() {
   group(ConfigLoader, () {
     group('valid config', () {
@@ -368,6 +376,50 @@ void main() {
         final ConfiguredRule(:rule, :severity) = config.rules.last;
         expect((rule as _NamedRule).names, ['A', 'B']);
         expect(severity, Severity.warning);
+      });
+
+      test('a package rule is enabled by id', () async {
+        final config = await load(
+          'vaixell:\n  rules:\n    package: warning\n',
+          [const _PackageRule([])],
+        );
+        final ConfiguredPackageRule(:rule, :severity) =
+            config.packageRules.single;
+        expect(rule, isA<_PackageRule>());
+        expect(severity, Severity.warning);
+      });
+
+      test(
+        'a package rule factory builds its rule from the long form',
+        () async {
+          final factory = PackageRuleFactory(
+            'package',
+            (options) => _PackageRule([
+              for (final name in options['names'].asList()) name.asString(),
+            ]),
+          );
+          final config = await load(
+            'vaixell:\n  rules:\n    package:\n      names: [A]\n',
+            [factory],
+          );
+          final rule = config.packageRules.single.rule as _PackageRule;
+          expect(rule.names, ['A']);
+        },
+      );
+
+      test('a package rule without a factory takes no options', () async {
+        await expectLater(
+          load('vaixell:\n  rules:\n    package:\n      names: [A]\n', [
+            const _PackageRule([]),
+          ]),
+          throwsA(
+            isA<ConfigException>().having(
+              (e) => e.message,
+              'message',
+              '`package` takes no options.',
+            ),
+          ),
+        );
       });
 
       test('a factory enabled without options gets none', () async {

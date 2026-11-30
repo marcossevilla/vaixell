@@ -26,6 +26,18 @@ final class const _ParseErrorRule() extends Rule {
   String get id => 'parse-error';
 }
 
+/// Reports nothing in any package.
+final class const _PackageRule({
+  @override final String id = 'package',
+  @override final bool recommended = true,
+}) extends PackageRule {
+  @override
+  Severity get defaultSeverity => Severity.info;
+
+  @override
+  List<PackageFinding> check(DartPackage package) => const [];
+}
+
 class _MockOptionValue extends Mock implements OptionValue;
 
 void main() {
@@ -90,6 +102,59 @@ void main() {
         expect(built, ['named']);
       });
 
+      test('builds package rules apart from rules', () {
+        const packageRule = _PackageRule();
+        final config = Config.configure(
+          RuleSet([const _NamedRule(), packageRule]),
+          options: (_) => options,
+        );
+        expect(config.rules.map((r) => r.rule.id), ['named']);
+        final ConfiguredPackageRule(:rule, :severity) =
+            config.packageRules.single;
+        expect(rule, same(packageRule));
+        expect(severity, Severity.info);
+        expect(config.packageRules.clear, throwsUnsupportedError);
+      });
+
+      test('applies severities and recommended to package rules', () {
+        final config = Config.configure(
+          RuleSet([
+            const _PackageRule(id: 'a'),
+            const _PackageRule(id: 'b'),
+            const _PackageRule(id: 'c', recommended: false),
+            const _PackageRule(id: 'd', recommended: false),
+          ]),
+          options: (_) => options,
+          severities: const {'a': null, 'c': Severity.warning},
+        );
+        expect(
+          {
+            for (final ConfiguredPackageRule(:rule, :severity)
+                in config.packageRules)
+              rule.id: severity,
+          },
+          {'b': Severity.info, 'c': Severity.warning},
+        );
+      });
+
+      test('builds each package rule factory once with its options', () {
+        final built = <String>[];
+        const packageRule = _PackageRule(id: 'named');
+        final factory = PackageRuleFactory('named', (given) {
+          expect(given, same(options));
+          return packageRule;
+        });
+        final config = Config.configure(
+          RuleSet([factory, const _PackageRule(recommended: false)]),
+          options: (id) {
+            built.add(id);
+            return options;
+          },
+        );
+        expect(built, ['named']);
+        expect(config.packageRules.single.rule, same(packageRule));
+      });
+
       test('keeps the given exclude and root', () {
         final exclude = [Glob('lib/legacy/**')];
         final config = Config.configure(
@@ -101,6 +166,10 @@ void main() {
         expect(config.exclude, equals(exclude));
         expect(config.root, 'pkg');
       });
+    });
+
+    test('has no package rules unless given', () {
+      expect(const Config(rules: []).packageRules, isEmpty);
     });
 
     test('recommended enables every rule at its default severity', () {
