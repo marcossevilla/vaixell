@@ -41,6 +41,20 @@ final class const _RepeatRule(@override final String id) extends Rule {
   ];
 }
 
+/// Reports [findings] in every package, and records the packages it reads.
+final class _PackageFindingsRule(
+  final List<PackageFinding> findings, {
+  @override final String id = 'package',
+}) extends PackageRule {
+  final List<DartPackage> checked = [];
+
+  @override
+  List<PackageFinding> check(DartPackage package) {
+    checked.add(package);
+    return findings;
+  }
+}
+
 /// Fails if it ever checks a file.
 final class const _ThrowingRule() extends Rule {
   @override
@@ -523,6 +537,170 @@ class {
 ''',
         });
         expect(violations.map((v) => v.rule), ['parse-error']);
+      });
+    });
+
+    group('package rules', () {
+      Future<List<Violation>> runPackage(
+        Map<String, String> files,
+        List<PackageFinding> findings, {
+        List<ConfiguredRule> rules = const [],
+      }) => _run(
+        files,
+        config: Config(
+          rules: rules,
+          packageRules: [
+            ConfiguredPackageRule(
+              _PackageFindingsRule(findings),
+              Severity.warning,
+            ),
+          ],
+        ),
+      );
+
+      PackageFinding at(String path, int line, {String? symbol}) =>
+          PackageFinding(
+            path: path,
+            line: line,
+            column: 1,
+            message: '$path:$line',
+            symbol: symbol,
+          );
+
+      test('report violations with ids, numbered in the file', () async {
+        final violations = await runPackage(
+          {'lib/a.dart': 'class A {}\n', 'pubspec.yaml': 'name: a\n'},
+          [
+            const PackageFinding.file('pubspec.yaml', message: 'm'),
+            at('lib/a.dart', 1, symbol: 'A'),
+            at('lib/a.dart', 1, symbol: 'A'),
+            at('lib/a.dart', 1),
+          ],
+        );
+        expect(violations.map((v) => v.id), [
+          'package:lib/a.dart:A',
+          'package:lib/a.dart:A#2',
+          'package:lib/a.dart',
+          'package:pubspec.yaml',
+        ]);
+        final first = violations.first;
+        expect(first.rule, 'package');
+        expect(first.severity, Severity.warning);
+        expect((first.line, first.column), (1, 1));
+        expect(first.message, 'lib/a.dart:1');
+        expect(first.docs, isNull);
+      });
+
+      test('sort with the violations of rules, which come first', () async {
+        final violations = await runPackage(
+          {'lib/a.dart': 'class A {}\n\n', 'lib/b.dart': 'class B {}\n'},
+          [at('lib/b.dart', 1), at('lib/a.dart', 2), at('lib/a.dart', 1)],
+          rules: const [ConfiguredRule(_FileRule(), Severity.error)],
+        );
+        expect(violations.map((v) => '${v.rule} ${v.path}:${v.line}'), [
+          'file lib/a.dart:1',
+          'package lib/a.dart:1',
+          'package lib/a.dart:2',
+          'file lib/b.dart:1',
+          'package lib/b.dart:1',
+        ]);
+      });
+
+      test('keep their order at the same position', () async {
+        final violations = await _run(
+          {'lib/a.dart': ''},
+          config: Config(
+            rules: const [],
+            packageRules: [
+              for (final id in ['first', 'second'])
+                ConfiguredPackageRule(
+                  _PackageFindingsRule([
+                    for (var i = 0; i < 20; i++)
+                      PackageFinding(
+                        path: 'lib/a.dart',
+                        line: 1,
+                        column: 1,
+                        message: '$id $i',
+                      ),
+                  ], id: id),
+                  Severity.error,
+                ),
+            ],
+          ),
+        );
+        expect(violations.map((v) => v.message), [
+          for (final id in ['first', 'second'])
+            for (var i = 0; i < 20; i++) '$id $i',
+        ]);
+      });
+
+      test('report in files that are not checked', () async {
+        final violations = await runPackage(
+          {'test/a_test.dart': 'void main() {}\n', 'README.md': '# a\n'},
+          [at('test/a_test.dart', 1), at('README.md', 1)],
+        );
+        expect(violations.map((v) => v.path), [
+          'README.md',
+          'test/a_test.dart',
+        ]);
+      });
+
+      test('run once for each package, which they see', () async {
+        final rule = _PackageFindingsRule(const []);
+        final config = Config(
+          rules: const [],
+          packageRules: [ConfiguredPackageRule(rule, Severity.error)],
+        );
+        await const Engine().run(
+          tree: MemorySourceTree({'packages/a/lib/a.dart': ''}),
+          packages: [
+            Package(path: '', config: config),
+            Package(path: 'packages/a', name: 'a', config: config),
+          ],
+        );
+        expect(rule.checked.map((p) => (p.path, p.name)), [
+          ('', null),
+          ('packages/a', 'a'),
+        ]);
+      });
+
+      test('throw a StateError for a path outside the package', () async {
+        final rule = _PackageFindingsRule([at('lib/b.dart', 1)]);
+        await expectLater(
+          const Engine().run(
+            tree: MemorySourceTree({'lib/b.dart': '', 'packages/a/a': ''}),
+            packages: [
+              Package(
+                path: 'packages/a',
+                config: Config(
+                  rules: const [],
+                  packageRules: [ConfiguredPackageRule(rule, Severity.error)],
+                ),
+              ),
+            ],
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              '`package` reported `lib/b.dart`, which is outside the '
+                  'package at `packages/a`.',
+            ),
+          ),
+        );
+      });
+
+      test('throw a StateError for a file that does not exist', () async {
+        await expectLater(
+          runPackage({'lib/a.dart': ''}, [at('lib/b.dart', 1)]),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              '`package` reported `lib/b.dart`, which does not exist.',
+            ),
+          ),
+        );
       });
     });
   });

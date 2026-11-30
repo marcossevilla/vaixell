@@ -35,8 +35,15 @@ class const Engine() {
   /// the rules enabled in that config. A file that doesn't parse only gets a
   /// `parse-error`, which is always on.
   ///
+  /// Then it runs the package rules enabled in each package's config once,
+  /// on the package. Their findings can be in any file of the package.
+  ///
   /// Returns the violations in an unmodifiable list, sorted by path, line
-  /// and column, and in the order of the rules at the same position.
+  /// and column, and at the same position in the order of the rules, then
+  /// of the package rules.
+  ///
+  /// Throws a [StateError] when a package rule reports a path outside its
+  /// package or a file that doesn't exist, which is a bug in the rule.
   Future<List<Violation>> run({
     required SourceTree tree,
     required List<Package> packages,
@@ -45,6 +52,9 @@ class const Engine() {
     for (final package in packages) {
       for (final path in await _dartFiles(tree, package)) {
         byPath[path] = _check(package, path, await tree.read(path));
+      }
+      for (final (path, found) in await _packageFindings(tree, package)) {
+        (byPath[path] ??= []).add(found);
       }
     }
     return List.unmodifiable([
@@ -115,6 +125,54 @@ class const Engine() {
             if (!ignores.turnsOff(rule.id, line: file.lineAt(finding.offset)))
               _Found.at(rule.id, severity, file, finding, docs: _docsOf(rule)),
     ];
+  }
+
+  /// The findings of the package rules of [package], by path, in the order
+  /// of the rules.
+  Future<List<(String, _Found)>> _packageFindings(
+    SourceTree tree,
+    Package package,
+  ) async {
+    final dartPackage = DartPackage(path: package.path, name: package.name);
+    final found = <(String, _Found)>[];
+    for (final ConfiguredPackageRule(:rule, :severity)
+        in package.config.packageRules) {
+      for (final finding in rule.check(dartPackage)) {
+        await _checkPath(tree, package, rule, finding.path);
+        found.add((
+          finding.path,
+          _Found(
+            rule.id,
+            severity,
+            line: finding.line,
+            column: finding.column,
+            message: finding.message,
+            symbol: finding.symbol,
+          ),
+        ));
+      }
+    }
+    return found;
+  }
+
+  /// Throws a [StateError] when [path], which [rule] reported, isn't a file
+  /// of [package].
+  Future<void> _checkPath(
+    SourceTree tree,
+    Package package,
+    PackageRule rule,
+    String path,
+  ) async {
+    final root = package.path.isEmpty ? '.' : package.path;
+    if (!p.posix.isWithin(root, path)) {
+      throw StateError(
+        '`${rule.id}` reported `$path`, which is outside the package at '
+        '`${package.path}`.',
+      );
+    }
+    if (!await tree.exists(path)) {
+      throw StateError('`${rule.id}` reported `$path`, which does not exist.');
+    }
   }
 
   /// The page that documents [rule], if it's one of vaixell's.
