@@ -41,15 +41,41 @@ class const Engine() {
     required SourceTree tree,
     required List<Package> packages,
   }) async {
-    final byPath = SplayTreeMap<String, List<Violation>>();
+    final byPath = SplayTreeMap<String, List<_Found>>();
     for (final package in packages) {
       for (final path in await _dartFiles(tree, package)) {
         byPath[path] = _check(package, path, await tree.read(path));
       }
     }
     return List.unmodifiable([
-      for (final violations in byPath.values) ...violations,
+      for (final MapEntry(key: path, value: found) in byPath.entries)
+        ..._violations(path, found),
     ]);
+  }
+
+  /// The violations of what was [found] in the file at [path], sorted by
+  /// line and column, and in the order of [found] at the same position.
+  ///
+  /// Ids leave out line numbers, so moving code doesn't change them. The
+  /// second occurrence of an id in the file gets `#2`, the third `#3`, and
+  /// so on, in that order.
+  List<Violation> _violations(String path, List<_Found> found) {
+    // Stable, so findings at the same position keep their order.
+    mergeSort(
+      found,
+      compare: (a, b) => switch (a.line.compareTo(b.line)) {
+        0 => a.column.compareTo(b.column),
+        final order => order,
+      },
+    );
+    final counts = <String, int>{};
+    return [
+      for (final it in found)
+        it.violation(
+          path,
+          counts.update(it.baseId(path), (n) => n + 1, ifAbsent: () => 1),
+        ),
+    ];
   }
 
   Future<List<String>> _dartFiles(SourceTree tree, Package package) async {
@@ -64,24 +90,17 @@ class const Engine() {
     ];
   }
 
-  List<Violation> _check(Package package, String path, String content) {
+  List<_Found> _check(Package package, String path, String content) {
     final file = DartFile.parse(
       path: path,
       content: content,
       packageRoot: package.path,
       packageName: package.name,
     );
-    final found = switch (file.errors) {
+    return switch (file.errors) {
       [] => _findings(file, package.config.rules),
-      final errors => [_parseError(package, errors)],
+      final errors => [_parseError(package, file, errors)],
     };
-    mergeSort(
-      found,
-      compare: (a, b) => a.finding.offset.compareTo(b.finding.offset),
-    );
-
-    final counts = <String, int>{};
-    return [for (final finding in found) finding.violation(file, counts)];
   }
 
   /// The findings of [rules] in [file], without those an ignore comment
@@ -94,7 +113,7 @@ class const Engine() {
         if (!ignores.turnsOffFile(rule.id) && rule.shouldCheck(file))
           for (final finding in rule.check(file))
             if (!ignores.turnsOff(rule.id, line: file.lineAt(finding.offset)))
-              _Found(rule.id, severity, finding, docs: _docsOf(rule)),
+              _Found.at(rule.id, severity, file, finding, docs: _docsOf(rule)),
     ];
   }
 
@@ -102,11 +121,12 @@ class const Engine() {
   Uri? _docsOf(Rule rule) => rule is BuiltInRule ? rule.docs : null;
 
   /// The only finding of a file that doesn't parse, at its first error.
-  _Found _parseError(Package package, List<SyntaxError> errors) {
+  _Found _parseError(Package package, DartFile file, List<SyntaxError> errors) {
     final [first, ...rest] = errors;
-    return _Found(
+    return _Found.at(
       Config.parseErrorId,
       package.config.parseErrorSeverity,
+      file,
       Finding(
         offset: first.offset,
         message:
@@ -118,34 +138,50 @@ class const Engine() {
   }
 }
 
-/// A [finding] of the rule [rule] in a file, reported at [severity], with
-/// the rule's [docs], if any.
+/// What the rule [rule] found at [line] and [column] of a file, reported
+/// at [severity], with the rule's [docs], if any.
 final class const _Found(
   final String rule,
-  final Severity severity,
-  final Finding finding, {
+  final Severity severity, {
+  required final int line,
+  required final int column,
+  required final String message,
+  final String? symbol,
   final Uri? docs,
 }) {
-  /// The violation in [file], with a stable id that leaves out line
-  /// numbers, so moving code doesn't change it.
-  ///
-  /// [counts] holds how often each id has occurred in [file] so far, in
-  /// source order: the second occurrence of an id gets `#2`, the third `#3`,
-  /// and so on.
-  Violation violation(DartFile file, Map<String, int> counts) {
-    final symbol = finding.symbol;
-    final base = symbol == null
-        ? '$rule:${file.path}'
-        : '$rule:${file.path}:$symbol';
-    final count = counts.update(base, (n) => n + 1, ifAbsent: () => 1);
+  /// The [finding] of [rule] in [file].
+  new at(
+    String rule,
+    Severity severity,
+    DartFile file,
+    Finding finding, {
+    Uri? docs,
+  }) : this(
+         rule,
+         severity,
+         line: file.lineAt(finding.offset),
+         column: file.columnAt(finding.offset),
+         message: finding.message,
+         symbol: finding.symbol,
+         docs: docs,
+       );
+
+  /// The id in the file at [path], before numbering.
+  String baseId(String path) =>
+      symbol == null ? '$rule:$path' : '$rule:$path:$symbol';
+
+  /// The violation in the file at [path], as the [count]th occurrence of
+  /// its [baseId] there.
+  Violation violation(String path, int count) {
+    final base = baseId(path);
     return Violation(
       id: count == 1 ? base : '$base#$count',
       rule: rule,
       severity: severity,
-      path: file.path,
-      line: file.lineAt(finding.offset),
-      column: file.columnAt(finding.offset),
-      message: finding.message,
+      path: path,
+      line: line,
+      column: column,
+      message: message,
       docs: docs,
     );
   }
