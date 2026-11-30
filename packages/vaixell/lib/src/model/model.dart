@@ -20,6 +20,7 @@ import 'package:path/path.dart' as p;
 part 'ast_dart_file.dart';
 part 'ast_ignores.dart';
 part 'dart_file.dart';
+part 'dart_package.dart';
 part 'declarations/annotations.dart';
 part 'declarations/ast_annotations.dart';
 part 'declarations/ast_declarations.dart';

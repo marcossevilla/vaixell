@@ -61,7 +61,8 @@ class const Config({
       rules: List.unmodifiable([
         for (final entry in rules.entries)
           if (severityOf(entry) case final severity?)
-            ConfiguredRule(entry.build(options(entry.id)), severity),
+            if (entry.build(options(entry.id)) case final Rule rule)
+              ConfiguredRule(rule, severity),
       ]),
       parseErrorSeverity: severities[parseErrorId] ?? Severity.error,
       exclude: List.unmodifiable(exclude),
