@@ -7,6 +7,18 @@ import 'package:vaixell/vaixell.dart';
 import '../../helpers/git_repo.dart';
 import '../../helpers/memory_source_tree.dart';
 
+/// Reports the start of `pubspec.yaml` and of `lib/a.dart`.
+final class const _PackageRule() extends PackageRule {
+  @override
+  String get id => 'package';
+
+  @override
+  List<PackageFinding> check(DartPackage package) => const [
+    PackageFinding.file('pubspec.yaml', message: 'pubspec'),
+    PackageFinding.file('lib/a.dart', message: 'a'),
+  ];
+}
+
 void main() {
   group(Check, () {
     Future<Report> check({
@@ -211,6 +223,23 @@ workspace:
         expect(report.diff!.fixed, ['top-level-function:lib/a.dart:bar']);
       });
 
+      test('suppresses package rule violations', () async {
+        const rules = [...Recommended.rules, _PackageRule()];
+        await d.file('pubspec.yaml', 'name: a\n').create();
+        final baseline = await WriteBaseline(rules: rules, root: d.sandbox)(
+          'baseline.json',
+        );
+        expect(
+          baseline.ids,
+          containsAll(['package:pubspec.yaml', 'package:lib/a.dart']),
+        );
+        final report = await Check(rules: rules, root: d.sandbox)(
+          baseline: 'baseline.json',
+        );
+        expect(ids(report.violations), contains('package:pubspec.yaml'));
+        expect(report.reported, isEmpty);
+      });
+
       test('throws a $BaselineException for a missing baseline', () async {
         await expectLater(
           check(baseline: 'missing.json'),
@@ -296,6 +325,24 @@ workspace:
         final report = await check(gitDiff: 'HEAD', root: d.path('pkg'));
         expect(ids(report.reported), ['top-level-function:lib/a.dart:added']);
         expect(report.diff!.fixed, ['top-level-function:lib/a.dart:old']);
+      });
+
+      test('compares package rule violations', () async {
+        await d.file('pubspec.yaml', 'name: a\n').create();
+        await writeLib({'a.dart': '// ignore_for_file: package\n'});
+        await gitCommitAll(d.sandbox);
+        await writeLib({'a.dart': '\n'});
+
+        final report = await Check(
+          rules: const [_PackageRule()],
+          root: d.sandbox,
+        )(gitDiff: 'HEAD');
+        expect(ids(report.violations), [
+          'package:lib/a.dart',
+          'package:pubspec.yaml',
+        ]);
+        expect(ids(report.reported), ['package:lib/a.dart']);
+        expect(report.diff!.fixed, isEmpty);
       });
 
       test('suppresses the baseline ids', () async {
