@@ -171,6 +171,7 @@ class const Engine() {
             column: finding.column,
             message: finding.message,
             symbol: finding.symbol,
+            docs: null,
           ),
         ));
       }
@@ -239,8 +240,8 @@ final class const _Found(
   required final int line,
   required final int column,
   required final String message,
-  final String? symbol,
-  final Uri? docs,
+  required final String? symbol,
+  required final Uri? docs,
 }) {
   /// The [finding] of [rule] in [file].
   new at(
