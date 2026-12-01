@@ -4,7 +4,8 @@ library;
 export 'src/baseline/baseline.dart' show Baseline, BaselineException;
 export 'src/check/check.dart' show Check;
 export 'src/check/write_baseline.dart' show WriteBaseline;
-export 'src/config/config.dart' show Config, ConfiguredRule, RuleSet;
+export 'src/config/config.dart'
+    show Config, ConfiguredPackageRule, ConfiguredRule, RuleSet;
 export 'src/git/git_runner.dart' show GitException;
 export 'src/model/model.dart'
     show
@@ -19,6 +20,7 @@ export 'src/model/model.dart'
         CollectionLiteral,
         Constructor,
         DartFile,
+        DartPackage,
         Declaration,
         Enclosed,
         EnumDeclaration,
@@ -68,6 +70,9 @@ export 'src/rules/rule.dart'
         ChecksMembers,
         ChecksTypeAnnotations,
         Finding,
+        PackageFinding,
+        PackageRule,
+        PackageRuleFactory,
         Rule,
         RuleEntry,
         RuleFactory,

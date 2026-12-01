@@ -7,8 +7,9 @@ import 'package:vaixell/src/options/config_exception.dart';
 import 'package:vaixell/src/options/option_value.dart';
 import 'package:vaixell/src/rules/rule.dart';
 
-/// Where [RuleTester.checkSource] places its file: the package directory,
-/// relative to the repository root, and its `pubspec.yaml` name.
+/// The package that [RuleTester.checkSource] places its file in, or that
+/// [RuleTester.checkPackage] checks: its directory, relative to the
+/// repository root, and its `pubspec.yaml` name.
 ///
 /// The testing API has its own type because the package types vaixell
 /// discovers and checks aren't part of its public API.
@@ -60,18 +61,76 @@ final class const RuleTester() {
     return findings;
   }
 
+  /// The findings of [rule] in [package], whose files are the keys of
+  /// [files], by path relative to the package, sorted by path, line and
+  /// column. Their paths are relative to the repository root, the form
+  /// vaixell reports.
+  ///
+  /// Only the paths of [files] count. Their contents stay unread until
+  /// [DartPackage] shows a rule the files of its package, so [rule] sees
+  /// the path and name of [package] and nothing else.
+  ///
+  /// Throws a [StateError] when a finding's path is outside [package] or
+  /// isn't normalized, as vaixell does, or when it isn't one of [files].
+  /// Vaixell drops a finding in a file that doesn't exist, since the base
+  /// tree of `--git-diff` lacks the files added since; in a rule test it's
+  /// a mistake.
+  List<PackageFinding> checkPackage(
+    PackageRule rule, {
+    required Map<String, String> files,
+    TestPackage package = const TestPackage(path: ''),
+  }) {
+    final paths = {
+      for (final path in files.keys) p.posix.join(package.path, path),
+    };
+    final findings = rule.checkPaths(
+      DartPackage(path: package.path, name: package.name),
+    );
+    for (final PackageFinding(:path) in findings) {
+      if (!paths.contains(path)) {
+        throw StateError(
+          '`${rule.id}` reported `$path`, which does not exist.',
+        );
+      }
+    }
+    final sorted = [...findings];
+    mergeSort(sorted, compare: _byPosition);
+    return sorted;
+  }
+
+  /// Orders findings by path, line and column, keeping ties in order.
+  static int _byPosition(PackageFinding a, PackageFinding b) =>
+      switch (a.path.compareTo(b.path)) {
+        0 => switch (a.line.compareTo(b.line)) {
+          0 => a.column.compareTo(b.column),
+          final order => order,
+        },
+        final order => order,
+      };
+
   /// The rule [factory] builds from the options in the YAML file at
   /// [fixture]: the rule's entry in config, without `severity`. An empty
   /// file means the rule is enabled without options.
   ///
   /// Throws a [ConfigException] with [fixture]'s path, line and column when
   /// the options aren't valid.
-  Rule createRule(RuleFactory factory, {required String fixture}) {
+  Rule createRule(RuleFactory factory, {required String fixture}) =>
+      factory.build(_options(factory.id, fixture));
+
+  /// The package rule [factory] builds from the options in the YAML file at
+  /// [fixture], with the same contract as [createRule].
+  PackageRule createPackageRule(
+    PackageRuleFactory factory, {
+    required String fixture,
+  }) => factory.build(_options(factory.id, fixture));
+
+  /// The options of the rule [id] in the YAML file at [fixture], or none
+  /// when it's empty.
+  OptionValue _options(String id, String fixture) {
     final node = File(fixture).readAsStringSync().parseYaml(path: fixture);
-    final options = node.value == null
-        ? YamlOptionValue.empty(name: factory.id, path: fixture)
-        : YamlOptionValue.of(node, name: factory.id, path: fixture);
-    return factory.build(options);
+    return node.value == null
+        ? YamlOptionValue.empty(name: id, path: fixture)
+        : YamlOptionValue.of(node, name: id, path: fixture);
   }
 
   FormatException _syntaxErrors(DartFile file) {

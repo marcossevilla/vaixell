@@ -12,8 +12,16 @@ _Avoid_: lint, check, model rule
 Builds a configured rule from one package's rule options. Rules that take options are registered this way.
 _Avoid_: rule builder, configurable rule
 
+**Package rule** (`PackageRule`):
+An architecture constraint, identified by an id like a rule's, that reads one package and returns package findings.
+_Avoid_: project rule, global rule
+
+**Package rule factory** (`PackageRuleFactory`):
+Builds a configured package rule from one package's rule options, as a rule factory does for a rule.
+_Avoid_: package rule builder
+
 **Rule entry** (`RuleEntry`):
-What vaixell is given for each rule id: a rule, or a rule factory when the rule takes options.
+What vaixell is given for each rule id: a rule or a package rule, or its factory when it takes options. Config names them all under `rules:`.
 _Avoid_: injected entry, rule provider, rule source
 
 **Rule options** (`OptionValue`):
@@ -52,8 +60,12 @@ _Avoid_: suppression, exemption, pragma
 What a rule reports at one place in a file: an offset, a message and an optional symbol.
 _Avoid_: issue, lint, diagnostic, problem
 
+**Package finding** (`PackageFinding`):
+What a package rule reports at one place in a file of its package: a path, a line and column, a message and an optional symbol. The file may not be Dart, such as `pubspec.yaml`.
+_Avoid_: package issue, package diagnostic
+
 **Violation** (`Violation`):
-A finding after vaixell gives it a violation id, a severity and a line and column.
+A finding or a package finding after vaixell gives it a violation id, a severity and, for a finding, a line and column.
 _Avoid_: error, issue
 
 **Violation id**:
@@ -73,6 +85,10 @@ _Avoid_: suffix, tag
 **Dart file** (`DartFile`):
 One parsed Dart file as a rule sees it: its path, imports, syntax errors, declarations, expressions and type annotations.
 _Avoid_: parsed file, source file, compilation unit
+
+**Dart package** (`DartPackage`):
+One package as a package rule sees it: its path and its `pubspec.yaml` name.
+_Avoid_: project, module
 
 **Reportable** (`Reportable`):
 A part of a Dart file that a finding can point at, because it has an offset and a symbol.

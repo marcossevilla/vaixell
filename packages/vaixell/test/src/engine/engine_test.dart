@@ -41,6 +41,32 @@ final class const _RepeatRule(@override final String id) extends Rule {
   ];
 }
 
+/// Reports [findings] in every package, and records the packages it reads.
+final class _PackageFindingsRule(
+  final List<PackageFinding> findings, {
+  @override final String id = 'package',
+}) extends PackageRule {
+  final List<DartPackage> checked = [];
+
+  @override
+  List<PackageFinding> check(DartPackage package) {
+    checked.add(package);
+    return findings;
+  }
+}
+
+/// A [MemorySourceTree] that records the paths passed to [exists].
+final class _ExistsTree(super.files) extends MemorySourceTree {
+  /// The paths passed to [exists], in order.
+  final List<String> asked = [];
+
+  @override
+  Future<bool> exists(String path) {
+    asked.add(path);
+    return super.exists(path);
+  }
+}
+
 /// Fails if it ever checks a file.
 final class const _ThrowingRule() extends Rule {
   @override
@@ -523,6 +549,370 @@ class {
 ''',
         });
         expect(violations.map((v) => v.rule), ['parse-error']);
+      });
+    });
+
+    group('package rules', () {
+      Future<List<Violation>> runPackage(
+        Map<String, String> files,
+        List<PackageFinding> findings, {
+        List<ConfiguredRule> rules = const [],
+      }) => _run(
+        files,
+        config: Config(
+          rules: rules,
+          packageRules: [
+            ConfiguredPackageRule(
+              _PackageFindingsRule(findings),
+              Severity.warning,
+            ),
+          ],
+        ),
+      );
+
+      Config reporting(List<PackageFinding> findings) => Config(
+        rules: const [],
+        packageRules: [
+          ConfiguredPackageRule(_PackageFindingsRule(findings), Severity.error),
+        ],
+      );
+
+      PackageFinding at(String path, int line, {String? symbol}) =>
+          PackageFinding(
+            path: path,
+            line: line,
+            column: 1,
+            message: '$path:$line',
+            symbol: symbol,
+          );
+
+      test('report violations with ids, numbered in the file', () async {
+        final violations = await runPackage(
+          {'lib/a.dart': 'class A {}\n', 'pubspec.yaml': 'name: a\n'},
+          [
+            const PackageFinding.file('pubspec.yaml', message: 'm'),
+            at('lib/a.dart', 1, symbol: 'A'),
+            at('lib/a.dart', 1, symbol: 'A'),
+            at('lib/a.dart', 1),
+          ],
+        );
+        expect(
+          violations.map((v) => v.id),
+          equals([
+            'package:lib/a.dart:A',
+            'package:lib/a.dart:A#2',
+            'package:lib/a.dart',
+            'package:pubspec.yaml',
+          ]),
+        );
+        final first = violations.first;
+        expect(first.rule, equals('package'));
+        expect(first.severity, equals(Severity.warning));
+        expect((first.line, first.column), equals((1, 1)));
+        expect(first.message, equals('lib/a.dart:1'));
+        expect(first.docs, isNull);
+      });
+
+      test('sort with the violations of rules, which come first', () async {
+        final violations = await runPackage(
+          {'lib/a.dart': 'class A {}\n\n', 'lib/b.dart': 'class B {}\n'},
+          [at('lib/b.dart', 1), at('lib/a.dart', 2), at('lib/a.dart', 1)],
+          rules: const [ConfiguredRule(_FileRule(), Severity.error)],
+        );
+        expect(
+          violations.map((v) => '${v.rule} ${v.path}:${v.line}'),
+          equals([
+            'file lib/a.dart:1',
+            'package lib/a.dart:1',
+            'package lib/a.dart:2',
+            'file lib/b.dart:1',
+            'package lib/b.dart:1',
+          ]),
+        );
+      });
+
+      test('keep their order at the same position', () async {
+        final violations = await _run(
+          {'lib/a.dart': ''},
+          config: Config(
+            rules: const [],
+            packageRules: [
+              for (final id in ['first', 'second'])
+                ConfiguredPackageRule(
+                  _PackageFindingsRule([
+                    for (var i = 0; i < 20; i++)
+                      PackageFinding(
+                        path: 'lib/a.dart',
+                        line: 1,
+                        column: 1,
+                        message: '$id $i',
+                      ),
+                  ], id: id),
+                  Severity.error,
+                ),
+            ],
+          ),
+        );
+        expect(
+          violations.map((v) => v.message),
+          equals([
+            for (final id in ['first', 'second'])
+              for (var i = 0; i < 20; i++) '$id $i',
+          ]),
+        );
+      });
+
+      test('report in files that are not checked', () async {
+        final violations = await runPackage(
+          {'test/a_test.dart': 'void main() {}\n', 'README.md': '# a\n'},
+          [at('test/a_test.dart', 1), at('README.md', 1)],
+        );
+        expect(
+          violations.map((v) => v.path),
+          equals(['README.md', 'test/a_test.dart']),
+        );
+      });
+
+      test('run once for each package, which they see', () async {
+        final rule = _PackageFindingsRule(const []);
+        final config = Config(
+          rules: const [],
+          packageRules: [ConfiguredPackageRule(rule, Severity.error)],
+        );
+        await const Engine().run(
+          tree: MemorySourceTree({'packages/a/lib/a.dart': ''}),
+          packages: [
+            Package(path: '', config: config),
+            Package(path: 'packages/a', name: 'a', config: config),
+          ],
+        );
+        expect(
+          rule.checked.map((p) => (p.path, p.name)),
+          equals([('', null), ('packages/a', 'a')]),
+        );
+      });
+
+      test('report in a package that is not the root', () async {
+        final violations = await const Engine().run(
+          tree: MemorySourceTree({'packages/a/lib/a.dart': 'class A {}\n'}),
+          packages: [
+            Package(
+              path: 'packages/a',
+              name: 'a',
+              config: reporting([at('packages/a/lib/a.dart', 1, symbol: 'A')]),
+            ),
+          ],
+        );
+        expect(
+          violations.map((v) => (v.id, v.path)),
+          equals([
+            ('package:packages/a/lib/a.dart:A', 'packages/a/lib/a.dart'),
+          ]),
+        );
+      });
+
+      test('are turned off by an ignore comment on their line', () async {
+        final violations = await runPackage(
+          {'lib/a.dart': '// ignore: package\nclass A {}\nclass B {}\n'},
+          [at('lib/a.dart', 2, symbol: 'A'), at('lib/a.dart', 3, symbol: 'A')],
+        );
+        expect(violations.map((v) => v.id), equals(['package:lib/a.dart:A']));
+        expect(violations.single.line, equals(3));
+      });
+
+      test('are turned off by an ignore_for_file comment', () async {
+        final violations = await runPackage(
+          {'test/a_test.dart': '// ignore_for_file: package\n'},
+          [at('test/a_test.dart', 1)],
+        );
+        expect(violations, isEmpty);
+      });
+
+      test('are kept by a comment in a file that is not Dart', () async {
+        final violations = await runPackage(
+          {'README.md': '// ignore: package\n\n'},
+          [at('README.md', 2)],
+        );
+        expect(violations.map((v) => v.id), equals(['package:README.md']));
+      });
+
+      test('only read the Dart files they report', () async {
+        final tree = MemorySourceTree({
+          'lib/a.dart': '',
+          'test/a_test.dart': '',
+          'test/b_test.dart': '',
+          'README.md': '',
+        });
+        await const Engine().run(
+          tree: tree,
+          packages: [
+            Package(
+              path: '',
+              config: reporting([
+                at('lib/a.dart', 1),
+                at('test/a_test.dart', 1),
+                at('README.md', 1),
+              ]),
+            ),
+          ],
+        );
+        expect(tree.reads, equals(['lib/a.dart', 'test/a_test.dart']));
+      });
+
+      test('read a file that is not checked once', () async {
+        final tree = MemorySourceTree({'test/a_test.dart': '\n'});
+        final violations = await const Engine().run(
+          tree: tree,
+          packages: [
+            Package(
+              path: '',
+              config: reporting([
+                at('test/a_test.dart', 1),
+                at('test/a_test.dart', 2),
+              ]),
+            ),
+          ],
+        );
+        expect(violations, hasLength(2));
+        expect(tree.reads, equals(['test/a_test.dart']));
+      });
+
+      test('ask once whether a file that is not checked exists', () async {
+        final tree = _ExistsTree({'lib/a.dart': '', 'README.md': '\n'});
+        final violations = await const Engine().run(
+          tree: tree,
+          packages: [
+            Package(
+              path: '',
+              config: reporting([
+                at('lib/a.dart', 1),
+                at('README.md', 1),
+                at('README.md', 2),
+                at('lib/b.dart', 1),
+                at('lib/b.dart', 2),
+              ]),
+            ),
+          ],
+        );
+        expect(violations, hasLength(3));
+        expect(tree.asked, equals(['README.md', 'lib/b.dart']));
+      });
+
+      test('are dropped in excluded files', () async {
+        final violations = await _run(
+          {'lib/a.dart': '', 'lib/legacy/b.dart': ''},
+          config: Config(
+            rules: const [],
+            packageRules: [
+              ConfiguredPackageRule(
+                _PackageFindingsRule([
+                  at('lib/a.dart', 1),
+                  at('lib/legacy/b.dart', 1),
+                ]),
+                Severity.error,
+              ),
+            ],
+            exclude: [Glob('lib/legacy/**')],
+          ),
+        );
+        expect(violations.map((v) => v.path), equals(['lib/a.dart']));
+      });
+
+      test('are dropped in generated files', () async {
+        final violations = await runPackage(
+          {'lib/a.dart': '', 'lib/a.g.dart': '', 'test/b.mocks.dart': ''},
+          [
+            at('lib/a.dart', 1),
+            at('lib/a.g.dart', 1),
+            at('test/b.mocks.dart', 1),
+          ],
+        );
+        expect(violations.map((v) => v.path), equals(['lib/a.dart']));
+      });
+
+      test('are dropped in files the tree lacks', () async {
+        final violations = await runPackage(
+          {'lib/a.dart': ''},
+          [at('lib/b.dart', 1), at('pubspec.yaml', 1), at('lib/a.dart', 1)],
+        );
+        expect(violations.map((v) => v.path), equals(['lib/a.dart']));
+      });
+
+      test('are dropped in checked files with syntax errors', () async {
+        final violations = await runPackage(
+          {'lib/a.dart': 'class {\n', 'test/a_test.dart': 'class {\n'},
+          [at('lib/a.dart', 1), at('test/a_test.dart', 1)],
+        );
+        expect(
+          violations.map((v) => '${v.rule} ${v.path}'),
+          equals(['parse-error lib/a.dart', 'package test/a_test.dart']),
+        );
+      });
+
+      test('throw a StateError for a path outside the package', () async {
+        final rule = _PackageFindingsRule([at('lib/b.dart', 1)]);
+        await expectLater(
+          const Engine().run(
+            tree: MemorySourceTree({'lib/b.dart': '', 'packages/a/a': ''}),
+            packages: [
+              Package(
+                path: 'packages/a',
+                config: Config(
+                  rules: const [],
+                  packageRules: [ConfiguredPackageRule(rule, Severity.error)],
+                ),
+              ),
+            ],
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              '`package` reported `lib/b.dart`, which is outside the '
+                  'package at `packages/a`.',
+            ),
+          ),
+        );
+      });
+
+      test('throw a StateError for a path in a nested package', () async {
+        await expectLater(
+          const Engine().run(
+            tree: MemorySourceTree({'packages/a/lib/a.dart': ''}),
+            packages: [
+              Package(
+                path: '',
+                config: reporting([at('packages/a/lib/a.dart', 1)]),
+              ),
+              const Package(
+                path: 'packages/a',
+                config: Config(rules: []),
+              ),
+            ],
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              '`package` reported `packages/a/lib/a.dart`, which is in the '
+                  'nested package at `packages/a`.',
+            ),
+          ),
+        );
+      });
+
+      test('throw a StateError for a path that is not normalized', () async {
+        await expectLater(
+          runPackage({'lib/a.dart': ''}, [at('lib/./a.dart', 1)]),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              '`package` reported `lib/./a.dart`, which is not normalized. '
+                  'Report `lib/a.dart` instead.',
+            ),
+          ),
+        );
       });
     });
   });
