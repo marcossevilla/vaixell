@@ -180,18 +180,7 @@ class const Engine() {
               ));
           if (ignores.turnsOff(rule.id, line: finding.line)) continue;
         }
-        found.add(
-          _Found(
-            rule.id,
-            severity,
-            path: path,
-            line: finding.line,
-            column: finding.column,
-            message: finding.message,
-            symbol: finding.symbol,
-            docs: null,
-          ),
-        );
+        found.add(_Found.ofPackage(rule.id, severity, finding));
       }
     }
     return found;
@@ -276,6 +265,19 @@ final class const _Found(
          symbol: finding.symbol,
          docs: docs,
        );
+
+  /// The [finding] of the package rule [rule].
+  new ofPackage(String rule, Severity severity, PackageFinding finding)
+    : this(
+        rule,
+        severity,
+        path: finding.path,
+        line: finding.line,
+        column: finding.column,
+        message: finding.message,
+        symbol: finding.symbol,
+        docs: null,
+      );
 
   /// The id, before numbering.
   String get baseId => symbol == null ? '$rule:$path' : '$rule:$path:$symbol';
