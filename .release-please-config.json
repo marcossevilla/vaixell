@@ -13,6 +13,7 @@
   ],
   "pull-request-header": ":rotating_light: There are changes ready for release :rocket:\n\nℹ Merge this PR once the release is ready.\n",
   "pull-request-title-pattern": "chore: release${component} ${version}",
+  "group-pull-request-title-pattern": "chore: v${version}",
   "bump-minor-pre-major": true,
   "versioning": "prerelease",
   "prerelease": true,
