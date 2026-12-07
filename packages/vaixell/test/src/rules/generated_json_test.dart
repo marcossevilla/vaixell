@@ -15,9 +15,9 @@ void main() {
             .map((f) => f.symbol)
             .toList();
 
-    test('has the expected id and defaults to warning', () {
+    test('has the expected id and defaults to error', () {
       expect(rule.id, equals('generated-json'));
-      expect(rule.defaultSeverity, equals(Severity.warning));
+      expect(rule.defaultSeverity, equals(Severity.error));
     });
 
     group('on a class without @JsonSerializable', () {

@@ -21,7 +21,7 @@ These files are never checked:
 | [`static-method`](rules/static-method.md)                 | error   | Don't declare static methods, getters or setters.      |
 | [`throwaway-instance`](rules/throwaway-instance.md)       | warning | Don't create an instance only to call a method on it.  |
 | [`raw-json`](rules/raw-json.md)                           | error   | Keep raw JSON handling inside model classes.           |
-| [`generated-json`](rules/generated-json.md)               | warning | Use json_serializable for `fromJson` and `toJson`.     |
+| [`generated-json`](rules/generated-json.md)               | error   | Use json_serializable for `fromJson` and `toJson`.     |
 | [`await-receiver`](rules/await-receiver.md)               | warning | Name an awaited value before using it.                 |
 
 ## Configuration

@@ -23,7 +23,6 @@ void main() {
     test('each rule has the expected default severity', () {
       const warnings = {
         'throwaway-instance',
-        'generated-json',
         'await-receiver',
       };
       for (final rule in Recommended.rules) {
