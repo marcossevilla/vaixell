@@ -1,5 +1,20 @@
 name: release_please
 
+# Keeps a release pull request open for each package. Merging one tags the
+# package and starts its publish workflow on that tag.
+#
+# It runs with the `GITHUB_TOKEN`, so release pull requests and tags come from
+# github-actions[bot]. Two things follow from that:
+#
+# - "Allow GitHub Actions to create and approve pull requests" has to be
+#   enabled once in the settings of the repository.
+# - Pull requests and tags created with the `GITHUB_TOKEN` don't start other
+#   workflows. Release pull requests only change versions and changelogs, so
+#   they run no checks, and a pushed tag doesn't start the publish workflows.
+#   This workflow starts them itself, with a `workflow_dispatch` on the tag,
+#   which pub.dev accepts once publishing from `workflow_dispatch` events is
+#   enabled in the automated publishing settings of each package's admin page.
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -16,12 +31,29 @@ permissions:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    permissions:
+      actions: write # Start the publish workflows.
+      contents: write
+      issues: write # Labels of the release pull requests.
+      pull-requests: write
     steps:
       - name: 🚀 Release Please
         id: release
         uses: googleapis/release-please-action@v5
         with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: .release-please-config.json
           manifest-file: .release-please-manifest.json
 
+      - name: 📦 Publish vaixell
+        if: steps.release.outputs['packages/vaixell--release_created'] == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs['packages/vaixell--tag_name'] }}
+        run: gh workflow run vaixell_publish.yaml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
+
+      - name: 📦 Publish vaixell_cli
+        if: steps.release.outputs['packages/vaixell_cli--release_created'] == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs['packages/vaixell_cli--tag_name'] }}
+        run: gh workflow run vaixell_cli_publish.yaml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
