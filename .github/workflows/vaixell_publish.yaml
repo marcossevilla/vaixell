@@ -1,6 +1,9 @@
 name: vaixell_publish
 
 on:
+  # Started by release_please on the tag it creates. Tags pushed by hand
+  # still publish through the push trigger.
+  workflow_dispatch:
   push:
     tags:
       - "vaixell-v[0-9]+.[0-9]+.[0-9]+*" # tag pattern on pub.dev: 'vaixell-v{{version}}'
