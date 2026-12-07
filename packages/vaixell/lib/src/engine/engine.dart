@@ -113,14 +113,6 @@ class const Engine() {
   bool _skips(Package package, String path) =>
       _generatedSuffixes.any(path.endsWith) || package.config.excludes(path);
 
-  DartFile _parse(Package package, String path, String content) =>
-      DartFile.parse(
-        path: path,
-        content: content,
-        packageRoot: package.path,
-        packageName: package.name,
-      );
-
   List<_Found> _check(Package package, DartFile file) {
     return switch (file.errors) {
       [] => _findings(file, package.config.rules),
@@ -148,9 +140,6 @@ class const Engine() {
   /// comment turns off. [checked] holds what the engine keeps of the files
   /// the rules checked, by path, and [nested] the paths of the packages
   /// inside [package].
-  ///
-  /// It asks [tree] whether a file exists once, and reads and parses a Dart
-  /// file the rules didn't check once, however many findings are in it.
   Future<List<_Found>> _packageFindings(
     SourceTree tree,
     Package package,
@@ -158,32 +147,36 @@ class const Engine() {
     Map<String, _Checked> checked,
   ) async {
     final dartPackage = DartPackage(path: package.path, name: package.name);
-    final exists = <String, bool>{};
-    final unchecked = <String, Ignores>{};
+    final files = _Reported(tree, package, checked);
     final found = <_Found>[];
     for (final ConfiguredPackageRule(:rule, :severity)
         in package.config.packageRules) {
       for (final finding in rule.checkPaths(dartPackage)) {
-        final path = finding.path;
-        _checkNested(rule, path, nested);
-        if (_skips(package, path)) continue;
-        final known = checked[path];
-        if (known == null && !(exists[path] ??= await tree.exists(path))) {
-          continue;
+        _checkNested(rule, finding.path, nested);
+        if (await _keeps(files, rule.id, finding)) {
+          found.add(_Found.ofPackage(rule.id, severity, finding));
         }
-        if (path.endsWith('.dart')) {
-          if (known != null && !known.parses) continue;
-          final ignores =
-              known?.ignores ??
-              (unchecked[path] ??= Ignores.of(
-                _parse(package, path, await tree.read(path)),
-              ));
-          if (ignores.turnsOff(rule.id, line: finding.line)) continue;
-        }
-        found.add(_Found.ofPackage(rule.id, severity, finding));
       }
     }
     return found;
+  }
+
+  /// Whether the engine keeps the [finding] of the package rule with the id
+  /// [rule], whose file is among [files]: not when the file is generated or
+  /// excluded, doesn't exist or was checked and doesn't parse, or when an
+  /// ignore comment turns the finding off.
+  Future<bool> _keeps(
+    _Reported files,
+    String rule,
+    PackageFinding finding,
+  ) async {
+    final path = finding.path;
+    if (_skips(files.package, path)) return false;
+    if (!await files.exists(path)) return false;
+    if (!path.endsWith('.dart')) return true;
+    if (!files.parses(path)) return false;
+    final ignores = await files.ignores(path);
+    return !ignores.turnsOff(rule, line: finding.line);
   }
 
   /// The paths of the [packages] inside [package], whose files aren't its
@@ -235,6 +228,52 @@ class const Engine() {
 /// parses and its ignore comments, not the file, so a run holds one syntax
 /// tree at a time.
 typedef _Checked = ({bool parses, Ignores ignores});
+
+/// The Dart file at [path] of [package] with [content].
+DartFile _parse(Package package, String path, String content) {
+  return DartFile.parse(
+    path: path,
+    content: content,
+    packageRoot: package.path,
+    packageName: package.name,
+  );
+}
+
+/// The files of [package] that its package rules report, read from [tree].
+/// [checked] holds what the engine keeps of the files the rules checked, by
+/// path.
+///
+/// It asks [tree] whether a file exists once, and reads and parses a Dart
+/// file the rules didn't check once, however many findings are in it.
+final class _Reported(
+  final SourceTree tree,
+  final Package package,
+  final Map<String, _Checked> checked,
+) {
+  /// Whether [tree] has each file the rules didn't check, by path.
+  final Map<String, bool> _exists = {};
+
+  /// The ignore comments of the Dart files the rules didn't check, by path.
+  final Map<String, Ignores> _unchecked = {};
+
+  /// Whether the file at [path] exists. A file the rules checked does.
+  Future<bool> exists(String path) async {
+    if (checked.containsKey(path)) return true;
+    return _exists[path] ??= await tree.exists(path);
+  }
+
+  /// Whether the Dart file at [path] parses, which the engine only knows of
+  /// a file the rules checked. Any other counts as parsing.
+  bool parses(String path) => checked[path]?.parses ?? true;
+
+  /// The ignore comments of the Dart file at [path].
+  Future<Ignores> ignores(String path) async {
+    final known = checked[path]?.ignores ?? _unchecked[path];
+    if (known != null) return known;
+    final file = _parse(package, path, await tree.read(path));
+    return _unchecked[path] = Ignores.of(file);
+  }
+}
 
 /// What the rule [rule] found at [line] and [column] of the file at
 /// [path], reported at [severity], with the rule's [docs], if any.
