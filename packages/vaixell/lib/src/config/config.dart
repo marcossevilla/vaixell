@@ -15,12 +15,30 @@ final class const ConfiguredRule(
   this;
 }
 
+/// A package rule that a [Config] enables, with the severity of its
+/// violations.
+final class const ConfiguredPackageRule(
+  /// The package rule, built with the config's options.
+  final PackageRule rule,
+
+  /// The severity of the rule's violations.
+  final Severity severity,
+) {
+  /// Creates the package [rule] that config enables at [severity].
+  this;
+}
+
 /// The resolved `vaixell:` configuration for a package.
 class const Config({
   /// The enabled rules, each with its severity, in reporting order.
   ///
   /// Rules that are missing are off.
   required final List<ConfiguredRule> rules,
+
+  /// The enabled package rules, each with its severity, in reporting order.
+  ///
+  /// Package rules that are missing are off.
+  final List<ConfiguredPackageRule> packageRules = const [],
 
   /// The severity of syntax errors, which are always reported.
   final Severity parseErrorSeverity = Severity.error,
@@ -32,14 +50,14 @@ class const Config({
   /// repository root, or `''` for the root itself.
   final String root = '',
 }) {
-  /// Creates a config that runs [rules] and skips files that match any of
-  /// the [exclude] globs, which are relative to [root].
+  /// Creates a config that runs [rules] and [packageRules] and skips files
+  /// that match any of the [exclude] globs, which are relative to [root].
   this;
 
-  /// Creates the config that runs each of [rules] at its severity in
-  /// [severities], or else, when [recommended], at its default severity if
-  /// it's [RuleEntry.recommended]. Each rule is built with the [options] for
-  /// its id, once.
+  /// Creates the config that runs each of [rules], file and package rules
+  /// alike, at its severity in [severities], or else, when [recommended], at
+  /// its default severity if it's [RuleEntry.recommended]. Each rule is
+  /// built with the [options] for its id, once.
   ///
   /// [severities] maps the ids that config sets, including [parseErrorId],
   /// to their severity, or to `null` when they're off.
@@ -57,12 +75,32 @@ class const Config({
           false when recommended && entry.recommended => entry.defaultSeverity,
           false => null,
         };
+    final configured = <ConfiguredRule>[];
+    final configuredPackage = <ConfiguredPackageRule>[];
+    for (final entry in rules.entries) {
+      final severity = severityOf(entry);
+      if (severity == null) continue;
+      final given = options(entry.id);
+      // Exhaustive over the sealed family, so a new kind of entry fails to
+      // compile here instead of being left out of the config.
+      switch (entry) {
+        case Rule():
+          configured.add(ConfiguredRule(entry.build(given), severity));
+        case RuleFactory():
+          configured.add(ConfiguredRule(entry.build(given), severity));
+        case PackageRule():
+          configuredPackage.add(
+            ConfiguredPackageRule(entry.build(given), severity),
+          );
+        case PackageRuleFactory():
+          configuredPackage.add(
+            ConfiguredPackageRule(entry.build(given), severity),
+          );
+      }
+    }
     return Config(
-      rules: List.unmodifiable([
-        for (final entry in rules.entries)
-          if (severityOf(entry) case final severity?)
-            ConfiguredRule(entry.build(options(entry.id)), severity),
-      ]),
+      rules: List.unmodifiable(configured),
+      packageRules: List.unmodifiable(configuredPackage),
       parseErrorSeverity: severities[parseErrorId] ?? Severity.error,
       exclude: List.unmodifiable(exclude),
       root: root,

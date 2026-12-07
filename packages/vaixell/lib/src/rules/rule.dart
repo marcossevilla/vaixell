@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
+import 'package:path/path.dart' as p;
 import 'package:vaixell/src/model/model.dart';
 import 'package:vaixell/src/options/option_value.dart';
 import 'package:vaixell/src/violation/violation.dart';
@@ -49,8 +50,76 @@ final class const Finding({
       'Finding($offset${symbol == null ? '' : ' $symbol'}: $message)';
 }
 
-/// An entry of the list of rules that vaixell runs: a [Rule], or a
-/// [RuleFactory] that builds one from options.
+/// Something a [PackageRule] found in a file of its package.
+///
+/// It has a line and column rather than an offset, since the file may not
+/// be Dart, such as `pubspec.yaml`. Package findings are equal when all
+/// their fields are, so rule tests can compare them directly.
+@immutable
+final class const PackageFinding({
+  /// The file, relative to the repository root. It must be in the package.
+  required final String path,
+
+  /// The 1-based line in the file.
+  required final int line,
+
+  /// The 1-based column in the file.
+  required final int column,
+
+  /// A human-readable description of the finding.
+  required final String message,
+
+  /// The symbol path that identifies the finding within its file, or
+  /// `null` when the file itself is the subject.
+  final String? symbol,
+}) {
+  /// Creates a finding at [line] and [column] of the file at [path].
+  this
+    : assert(line >= 1, 'Lines are 1-based.'),
+      assert(column >= 1, 'Columns are 1-based.');
+
+  /// A finding at [element] of [file]. Its symbol is the element's,
+  /// followed by `@qualifier` when there's one.
+  new at(
+    DartFile file,
+    Reportable element, {
+    required String message,
+    String? qualifier,
+  }) : this(
+         path: file.path,
+         line: file.lineAt(element.offset),
+         column: file.columnAt(element.offset),
+         message: message,
+         symbol: qualifier == null
+             ? element.symbol
+             : '${element.symbol ?? ''}@$qualifier',
+       );
+
+  /// A finding about the whole file at [path], at line 1, column 1.
+  const new file(String path, {required String message})
+    : this(path: path, line: 1, column: 1, message: message);
+
+  @override
+  bool operator ==(Object other) =>
+      other is PackageFinding &&
+      other.path == path &&
+      other.line == line &&
+      other.column == column &&
+      other.message == message &&
+      other.symbol == symbol;
+
+  @override
+  int get hashCode => Object.hash(path, line, column, message, symbol);
+
+  @override
+  String toString() =>
+      'PackageFinding($path:$line:$column'
+      '${symbol == null ? '' : ' $symbol'}: $message)';
+}
+
+/// An entry of the list of rules that vaixell runs: a [Rule] or a
+/// [RuleFactory] that builds one from options, or a [PackageRule] or a
+/// [PackageRuleFactory] that builds one.
 sealed class RuleEntry {
   /// The id used in config and in violation ids, for example
   /// `static-method`.
@@ -63,11 +132,12 @@ sealed class RuleEntry {
   /// Whether `recommended` enables it.
   bool get recommended;
 
-  /// The rule that runs for one config, built with its [options].
+  /// What runs for one config, built with its [options]: a [Rule] or a
+  /// [PackageRule], as each entry declares.
   ///
-  /// Throws a [StateError] when the rule has another [id], which is a bug in
-  /// the rule, not in config.
-  Rule build(OptionValue options);
+  /// Throws a [StateError] when what it builds has another [id], which is a
+  /// bug in the rule, not in config.
+  RuleEntry build(OptionValue options);
 }
 
 /// An architecture rule.
@@ -143,6 +213,78 @@ final class const RuleFactory(
     final rule when rule.id == id => rule,
     final rule => throw StateError(
       'The factory for `$id` built a rule with id `${rule.id}`.',
+    ),
+  };
+}
+
+/// An architecture rule that reads a whole package rather than one file.
+abstract base class const PackageRule() implements RuleEntry {
+  /// Allows subclasses to be const.
+  this;
+
+  @override
+  Severity get defaultSeverity => Severity.error;
+
+  @override
+  bool get recommended => true;
+
+  /// This package rule itself, since it takes no options.
+  @override
+  PackageRule build(OptionValue options) => this;
+
+  /// The findings of [check] in [package], once their paths are known to be
+  /// its own. Vaixell and `RuleTester` call it instead of [check], so both
+  /// reject the same paths.
+  ///
+  /// Throws a [StateError] when a finding's path is outside [package] or
+  /// isn't normalized, as `lib/./a.dart` isn't, which is a bug in the rule.
+  @internal
+  @nonVirtual
+  List<PackageFinding> checkPaths(DartPackage package) {
+    final root = package.path.isEmpty ? '.' : package.path;
+    final findings = check(package);
+    for (final PackageFinding(:path) in findings) {
+      if (!p.posix.isWithin(root, path)) {
+        throw StateError(
+          '`$id` reported `$path`, which is outside the package at '
+          '`${package.path}`.',
+        );
+      }
+      if (p.posix.normalize(path) != path) {
+        throw StateError(
+          '`$id` reported `$path`, which is not normalized. Report '
+          '`${p.posix.normalize(path)}` instead.',
+        );
+      }
+    }
+    return findings;
+  }
+
+  /// The findings in [package], in any order.
+  List<PackageFinding> check(DartPackage package);
+}
+
+/// A package rule that takes options, registered as what builds it from
+/// them, with the same contract as [RuleFactory].
+final class const PackageRuleFactory(
+  @override final String id,
+
+  /// Builds the package rule from one config's options. The rule's
+  /// [RuleEntry.id] must be [id].
+  final PackageRule Function(OptionValue options) create, {
+  @override final Severity defaultSeverity = Severity.error,
+  @override final bool recommended = true,
+}) implements RuleEntry {
+  /// Creates a factory for the package rule [id] that [create] builds. Its
+  /// [defaultSeverity] and [recommended] count, not the built rule's.
+  this;
+
+  /// The package rule that [create] builds from [options].
+  @override
+  PackageRule build(OptionValue options) => switch (create(options)) {
+    final rule when rule.id == id => rule,
+    final rule => throw StateError(
+      'The factory for `$id` built a package rule with id `${rule.id}`.',
     ),
   };
 }
