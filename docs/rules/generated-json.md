@@ -2,7 +2,7 @@
 
 Use json_serializable for `fromJson` and `toJson`.
 
-**Default:** warning · **Preset:** `recommended`
+**Default:** error · **Preset:** `recommended`
 
 ## Details
 
@@ -123,5 +123,5 @@ enum Status {
 ```yaml
 vaixell:
   rules:
-    generated-json: error # default: warning; or off
+    generated-json: warning # or off
 ```

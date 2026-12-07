@@ -27,7 +27,7 @@ final class const GeneratedJsonRule()
   String get id => 'generated-json';
 
   @override
-  Severity get defaultSeverity => Severity.warning;
+  Severity get defaultSeverity => Severity.error;
 
   @override
   Finding? checkMember(TypeDeclaration type, Member member) {
