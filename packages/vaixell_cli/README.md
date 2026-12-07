@@ -13,11 +13,15 @@ Flutter repositories, built on the [`vaixell`][vaixell_link] library.
 
 If the CLI application is available on [pub](https://pub.dev), activate globally via:
 
+<!-- x-release-please-start-version -->
+
 ```sh
-dart pub global activate vaixell_cli
+dart pub global activate vaixell_cli 0.1.0-dev.2
 ```
 
-This installs the `vaixell` executable.
+<!-- x-release-please-end -->
+
+This installs the `vaixell` executable. While vaixell is in its `0.1.0-dev` prereleases the version has to be named, since pub only installs a prerelease when asked for one.
 
 Or locally via:
 
