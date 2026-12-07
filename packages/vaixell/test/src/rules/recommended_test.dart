@@ -21,10 +21,7 @@ void main() {
     });
 
     test('each rule has the expected default severity', () {
-      const warnings = {
-        'throwaway-instance',
-        'await-receiver',
-      };
+      const warnings = {'throwaway-instance', 'await-receiver'};
       for (final rule in Recommended.rules) {
         expect(
           rule.defaultSeverity,
