@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.0-dev.3](https://github.com/marcossevilla/vaixell/compare/vaixell-v0.1.0-dev.2...vaixell-v0.1.0-dev.3) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* make generated-json default to error ([#123](https://github.com/marcossevilla/vaixell/issues/123))
+
+### Features
+
+* make generated-json default to error ([#123](https://github.com/marcossevilla/vaixell/issues/123)) ([6cc95bc](https://github.com/marcossevilla/vaixell/commit/6cc95bce7fb4035b3921251f8719f25747d5a923))
+
 ## [0.1.0-dev.2](https://github.com/marcossevilla/vaixell/compare/vaixell-v0.1.0-dev.1...vaixell-v0.1.0-dev.2) (2026-12-07)
 
 
