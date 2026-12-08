@@ -132,11 +132,32 @@ void main() {
         expect(findings, isEmpty);
       });
 
-      test('throws for a path outside the package lib/', () {
+      test('checks a file in any directory of the package', () {
         for (final (path, package) in [
-          ('test/a.dart', const TestPackage(path: '')),
+          ('test/a_test.dart', const TestPackage(path: '')),
+          ('routes/index.dart', const TestPackage(path: 'packages/api')),
+          ('main.dart', const TestPackage(path: '')),
+        ]) {
+          final fullPath = [
+            if (package.path.isNotEmpty) package.path,
+            path,
+          ].join('/');
+          final findings = tester.checkSource(
+            const _Rule(),
+            'class A {}\n',
+            path: fullPath,
+            package: package,
+          );
+          expect(findings, hasLength(1), reason: fullPath);
+        }
+      });
+
+      test('throws for a path that is not a normalized one in the package', () {
+        for (final (path, package) in [
+          ('../a.dart', const TestPackage(path: '')),
+          ('lib/../lib/a.dart', const TestPackage(path: '')),
           ('lib/a.dart', const TestPackage(path: 'packages/app')),
-          ('packages/app/a.dart', const TestPackage(path: 'packages/app')),
+          ('packages/app2/lib/a.dart', const TestPackage(path: 'packages/app')),
         ]) {
           expect(
             () => tester.checkSource(
@@ -295,6 +316,14 @@ void main() {
         final rule = tester.createRule(
           _factory,
           fixture: 'test/fixtures/testing/names.yaml',
+        );
+        expect((rule as _NamedRule).names, ['A', 'B']);
+      });
+
+      test('leaves files and exclude out of the options, as config does', () {
+        final rule = tester.createRule(
+          _factory,
+          fixture: 'test/fixtures/testing/scoped.yaml',
         );
         expect((rule as _NamedRule).names, ['A', 'B']);
       });

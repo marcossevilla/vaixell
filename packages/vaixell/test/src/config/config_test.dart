@@ -16,10 +16,8 @@ final class const _OptInRule() extends Rule {
   bool get recommended => false;
 }
 
-final class const _NamedRule() extends Rule {
-  @override
-  String get id => 'named';
-}
+final class const _NamedRule({@override final String id = 'named'})
+    extends Rule;
 
 final class const _ParseErrorRule() extends Rule {
   @override
@@ -224,6 +222,102 @@ void main() {
             .forPackage('', [Glob('lib/gen/*')]);
         expect(config.excludes('lib/gen/a.dart'), isTrue);
         expect(config.excludes('packages/a/lib/gen/a.dart'), isFalse);
+      });
+    });
+
+    group('directories', () {
+      test('are lib by default', () {
+        const config = Config(rules: []);
+        expect(config.directories, ['lib']);
+        expect(config.inDirectories('lib/a.dart'), isTrue);
+        expect(config.inDirectories('lib/src/a.dart'), isTrue);
+        expect(config.inDirectories('library/a.dart'), isFalse);
+        expect(config.inDirectories('test/a.dart'), isFalse);
+        expect(config.inDirectories('lib'), isFalse);
+      });
+
+      test('forPackage keeps them', () {
+        const config = Config(rules: [], directories: ['lib', 'bin']);
+        expect(config.forPackage('pkg', [Glob('a')]).directories, [
+          'lib',
+          'bin',
+        ]);
+      });
+
+      test('configure keeps them, unmodifiable', () {
+        final config = Config.configure(
+          RuleSet(const []),
+          options: (_) => _MockOptionValue(),
+          directories: ['lib', 'routes'],
+        );
+        expect(config.directories, ['lib', 'routes']);
+        expect(config.directories.clear, throwsUnsupportedError);
+      });
+    });
+
+    group('configure with scopes', () {
+      test('gives each rule its scope, and the rest every file', () {
+        final scope = RuleScope(files: [Glob('test/**')]);
+        final config = Config.configure(
+          RuleSet([
+            const _NamedRule(),
+            const _OptInRule(),
+            const _PackageRule(),
+            RuleFactory('made', (_) => const _NamedRule(id: 'made')),
+            PackageRuleFactory(
+              'made-package',
+              (_) => const _PackageRule(id: 'made-package'),
+            ),
+          ]),
+          options: (_) => _MockOptionValue(),
+          severities: const {'opt-in': Severity.error},
+          scopes: {
+            'named': scope,
+            'package': scope,
+            'made': scope,
+            'made-package': scope,
+          },
+        );
+        expect(
+          {for (final r in config.rules) r.rule.id: r.scope.files},
+          {'named': scope.files, 'opt-in': null, 'made': scope.files},
+        );
+        expect(
+          {for (final r in config.packageRules) r.rule.id: r.scope},
+          {'package': scope, 'made-package': scope},
+        );
+      });
+    });
+
+    group(RuleScope, () {
+      test('covers the files in the directories without globs', () {
+        const scope = RuleScope();
+        expect(scope.covers('lib/a.dart', inDirectories: true), isTrue);
+        expect(scope.covers('test/a.dart', inDirectories: false), isFalse);
+      });
+
+      test('covers the files its globs match, wherever they are', () {
+        final scope = RuleScope(
+          files: [Glob('lib/history/**'), Glob('test/**')],
+        );
+        expect(scope.covers('lib/history/a.dart', inDirectories: true), isTrue);
+        expect(scope.covers('test/a_test.dart', inDirectories: false), isTrue);
+        expect(scope.covers('lib/a.dart', inDirectories: true), isFalse);
+      });
+
+      test('skips the files it excludes, after files', () {
+        final scope = RuleScope(
+          files: [Glob('lib/**')],
+          exclude: [Glob('lib/main_*.dart')],
+        );
+        expect(scope.covers('lib/main_dev.dart', inDirectories: true), isFalse);
+        expect(scope.covers('lib/a.dart', inDirectories: true), isTrue);
+        final excluding = RuleScope(exclude: [Glob('lib/main_*.dart')]);
+        expect(
+          excluding.covers('lib/main_dev.dart', inDirectories: true),
+          isFalse,
+        );
+        expect(excluding.covers('lib/a.dart', inDirectories: true), isTrue);
       });
     });
 

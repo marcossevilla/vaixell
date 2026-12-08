@@ -3,15 +3,47 @@ import 'package:vaixell/src/options/option_value.dart';
 import 'package:vaixell/src/rules/rule.dart';
 import 'package:vaixell/src/violation/violation.dart';
 
+/// The files of a package that one rule checks, set with `files` and
+/// `exclude` in the rule's long form in config. The engine applies it; the
+/// rule never sees it.
+final class const RuleScope({
+  /// Globs, relative to the package, for the files the rule checks, or
+  /// `null` for every file in the package's checked directories.
+  ///
+  /// A glob outside those directories widens what the rule reads, so one
+  /// rule can check `test/` while the others keep to `lib/`.
+  final List<Glob>? files,
+
+  /// Globs, relative to the package, for the files the rule skips, after
+  /// [files].
+  final List<Glob> exclude = const [],
+}) {
+  /// Creates the scope of a rule that checks [files], without [exclude].
+  this;
+
+  /// Whether the rule checks the file at [packagePath], relative to its
+  /// package. [inDirectories] says whether the file is in one of the
+  /// package's checked directories, which is what counts without [files].
+  bool covers(String packagePath, {required bool inDirectories}) {
+    final included =
+        files?.any((glob) => glob.matches(packagePath)) ?? inDirectories;
+    return included && !exclude.any((glob) => glob.matches(packagePath));
+  }
+}
+
 /// A rule that a [Config] enables, with the severity of its violations.
 final class const ConfiguredRule(
   /// The rule, built with the config's options.
   final Rule rule,
 
   /// The severity of the rule's violations.
-  final Severity severity,
-) {
-  /// Creates the [rule] that config enables at [severity].
+  final Severity severity, {
+
+  /// The files of each package that the rule checks.
+  final RuleScope scope = const RuleScope(),
+}) {
+  /// Creates the [rule] that config enables at [severity] for the files in
+  /// [scope].
   this;
 }
 
@@ -22,9 +54,14 @@ final class const ConfiguredPackageRule(
   final PackageRule rule,
 
   /// The severity of the rule's violations.
-  final Severity severity,
-) {
-  /// Creates the package [rule] that config enables at [severity].
+  final Severity severity, {
+
+  /// The files of each package that the rule's findings can be in. Without
+  /// [RuleScope.files], that's any file of the package.
+  final RuleScope scope = const RuleScope(),
+}) {
+  /// Creates the package [rule] that config enables at [severity], whose
+  /// findings are kept in the files in [scope].
   this;
 }
 
@@ -55,6 +92,10 @@ class const Config({
   /// [generatedSuffixes].
   final List<Glob>? generated,
 
+  /// The directories of each package whose Dart files are checked, relative
+  /// to the package.
+  final List<String> directories = defaultDirectories,
+
   /// Globs, relative to [packageRoot], for more files that aren't checked:
   /// those under `analyzer: exclude:` in the `analysis_options.yaml` of a
   /// package that takes this config from another file.
@@ -65,10 +106,11 @@ class const Config({
   /// itself.
   final String packageRoot = '',
 }) {
-  /// Creates a config that runs [rules] and [packageRules] and skips files
-  /// that match any of the [exclude] or [generated] globs, which are
-  /// relative to [root], or any of the [packageExclude] globs, which are
-  /// relative to [packageRoot].
+  /// Creates a config that runs [rules] and [packageRules] on the Dart
+  /// files in the [directories] of a package, and skips files that match
+  /// any of the [exclude] or [generated] globs, which are relative to
+  /// [root], or any of the [packageExclude] globs, which are relative to
+  /// [packageRoot].
   this;
 
   /// Creates the config that runs each of [rules], file and package rules
@@ -77,11 +119,14 @@ class const Config({
   /// built with the [options] for its id, once.
   ///
   /// [severities] maps the ids that config sets, including [parseErrorId],
-  /// to their severity, or to `null` when they're off.
+  /// to their severity, or to `null` when they're off. [scopes] maps the
+  /// ids of the rules that config limits to some files to those files.
   factory configure(
     RuleSet rules, {
     required OptionValue Function(String id) options,
     Map<String, Severity?> severities = const {},
+    Map<String, RuleScope> scopes = const {},
+    List<String> directories = defaultDirectories,
     bool recommended = true,
     List<Glob> exclude = const [],
     String root = '',
@@ -99,20 +144,25 @@ class const Config({
       final severity = severityOf(entry);
       if (severity == null) continue;
       final given = options(entry.id);
+      final scope = scopes[entry.id] ?? const RuleScope();
       // Exhaustive over the sealed family, so a new kind of entry fails to
       // compile here instead of being left out of the config.
       switch (entry) {
         case Rule():
-          configured.add(ConfiguredRule(entry.build(given), severity));
+          configured.add(
+            ConfiguredRule(entry.build(given), severity, scope: scope),
+          );
         case RuleFactory():
-          configured.add(ConfiguredRule(entry.build(given), severity));
+          configured.add(
+            ConfiguredRule(entry.build(given), severity, scope: scope),
+          );
         case PackageRule():
           configuredPackage.add(
-            ConfiguredPackageRule(entry.build(given), severity),
+            ConfiguredPackageRule(entry.build(given), severity, scope: scope),
           );
         case PackageRuleFactory():
           configuredPackage.add(
-            ConfiguredPackageRule(entry.build(given), severity),
+            ConfiguredPackageRule(entry.build(given), severity, scope: scope),
           );
       }
     }
@@ -123,6 +173,7 @@ class const Config({
       exclude: List.unmodifiable(exclude),
       root: root,
       generated: generated == null ? null : List.unmodifiable(generated),
+      directories: List.unmodifiable(directories),
     );
   }
 
@@ -142,6 +193,9 @@ class const Config({
   /// The id of the syntax errors the engine reports. It isn't a rule, but
   /// its severity is set under `rules:` like one.
   static const String parseErrorId = 'parse-error';
+
+  /// The directories checked without `directories` in config: `lib`.
+  static const List<String> defaultDirectories = ['lib'];
 
   /// The suffixes of the files that code generators write, which count as
   /// generated unless config lists its own [generated] globs.
@@ -168,6 +222,7 @@ class const Config({
     exclude: exclude,
     root: root,
     generated: generated,
+    directories: directories,
     packageExclude: List.unmodifiable(packageExclude),
     packageRoot: packageRoot,
   );
@@ -177,6 +232,11 @@ class const Config({
   bool excludes(String path) =>
       _matches(exclude, root, path) ||
       _matches(packageExclude, packageRoot, path);
+
+  /// Whether the file at [packagePath], relative to its package, is in one
+  /// of the [directories].
+  bool inDirectories(String packagePath) =>
+      directories.any((directory) => packagePath.startsWith('$directory/'));
 
   /// Whether a code generator writes the file at [path], relative to the
   /// repository root, going by its name: it matches one of the [generated]

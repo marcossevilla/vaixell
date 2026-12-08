@@ -90,6 +90,7 @@ final class _ConfigFile(
     'rules',
     'exclude',
     'generated',
+    'directories',
   ];
   static const String _recommended = 'recommended';
 
@@ -115,6 +116,7 @@ final class _ConfigFile(
     var overrides = const <String, _RuleConfig>{};
     var exclude = const <Glob>[];
     List<Glob>? generated;
+    var directories = Config.defaultDirectories;
     for (final MapEntry(:key, :value) in section.nodes.entries) {
       switch ((key as YamlNode).value) {
         case 'include':
@@ -125,6 +127,8 @@ final class _ConfigFile(
           exclude = _globs(value, 'exclude');
         case 'generated':
           generated = _globs(value, 'generated');
+        case 'directories':
+          directories = _directories(value);
         case final name:
           throw key.configError(
             'Unknown key `$name` under `vaixell`. '
@@ -141,6 +145,7 @@ final class _ConfigFile(
       overrides: overrides,
       exclude: exclude,
       generated: generated,
+      directories: directories,
     );
   }
 
@@ -154,11 +159,16 @@ final class _ConfigFile(
     Map<String, _RuleConfig> overrides = const {},
     List<Glob> exclude = const [],
     List<Glob>? generated,
+    List<String> directories = Config.defaultDirectories,
   }) => Config.configure(
     rules,
     severities: {
       for (final MapEntry(key: id, value: override) in overrides.entries)
         id: override.severityFor(rules[id]),
+    },
+    scopes: {
+      for (final MapEntry(key: id, value: override) in overrides.entries)
+        id: ?override.scope,
     },
     options: (id) =>
         overrides[id]?.options(path) ??
@@ -167,6 +177,7 @@ final class _ConfigFile(
     exclude: [...analyzerExclude, ...exclude],
     root: _root,
     generated: generated,
+    directories: directories,
   );
 
   /// Whether the `include` at [node] names the `recommended` preset, the
@@ -222,7 +233,8 @@ final class _ConfigFile(
   };
 
   /// The config of the rule at [key]: `id: severity`, or
-  /// `id: {severity: …, <options>}` when it [takesOptions].
+  /// `id: {severity: …, files: […], exclude: […], <options>}`, with
+  /// options only when it [takesOptions].
   _RuleConfig _rule(
     YamlNode key,
     YamlNode value, {
@@ -230,18 +242,78 @@ final class _ConfigFile(
   }) {
     final id = key.value as String;
     if (value is! YamlMap) {
-      return _RuleConfig(key, _severityName(value, id), null);
+      return _RuleConfig(key, _severityName(value, id), null, null);
     }
+    final scoped = id != Config.parseErrorId;
     for (final option in value.nodes.keys.cast<YamlNode>()) {
-      if (option.value != 'severity' && !takesOptions) {
+      final reserved =
+          option.value == _RuleConfig.severityKey ||
+          (scoped && _RuleConfig.scopeKeys.contains(option.value));
+      if (!reserved && !takesOptions) {
         throw option.configError('`$id` takes no options.', path: path);
       }
     }
-    return _RuleConfig(key, switch (value.nodes['severity']) {
-      final severity? => _severityName(severity, id),
-      null => null,
-    }, value);
+    return _RuleConfig(
+      key,
+      switch (value.nodes[_RuleConfig.severityKey]) {
+        final severity? => _severityName(severity, id),
+        null => null,
+      },
+      value,
+      scoped ? _scope(value) : null,
+    );
   }
+
+  /// The files that the long form at [entry] limits its rule to, or `null`
+  /// when it has neither `files` nor `exclude`.
+  RuleScope? _scope(YamlMap entry) {
+    final files = entry.nodes[_RuleConfig.filesKey];
+    final exclude = entry.nodes[_RuleConfig.excludeKey];
+    if (files == null && exclude == null) return null;
+    return RuleScope(
+      files: files == null ? null : _globs(files, _RuleConfig.filesKey),
+      exclude: exclude == null
+          ? const []
+          : _globs(exclude, _RuleConfig.excludeKey),
+    );
+  }
+
+  /// The directories in the list at [node], the value of `directories`.
+  /// An empty key keeps the default.
+  List<String> _directories(YamlNode node) {
+    if (node.value == null) return Config.defaultDirectories;
+    if (node is! YamlList) {
+      throw node.configError(
+        '`directories` must be a list of directories.',
+        path: path,
+      );
+    }
+    return [
+      for (final item in node.nodes)
+        switch (item.value) {
+          final String directory when _isDirectory(directory) => directory,
+          final String directory => throw item.configError(
+            'Invalid directory `$directory`: write it relative to the '
+            'package, as in `lib` or `lib/src`.',
+            path: path,
+          ),
+          _ => throw item.configError(
+            '`directories` must be a list of directories.',
+            path: path,
+          ),
+        },
+    ];
+  }
+
+  /// Whether [directory] is a normalized path into a package, such as
+  /// `lib` or `lib/src`, and not the package itself or a path out of it.
+  bool _isDirectory(String directory) =>
+      directory.isNotEmpty &&
+      directory != '.' &&
+      p.posix.isRelative(directory) &&
+      p.posix.normalize(directory) == directory &&
+      directory != '..' &&
+      !directory.startsWith('../');
 
   /// The severity name in [node], for the rule [id].
   String _severityName(YamlNode node, String id) {
@@ -300,6 +372,9 @@ class const _RuleConfig(
 
   /// The long form's map, or `null` for the short form.
   final YamlMap? entry,
+
+  /// The files the long form limits the rule to, or `null` when it doesn't.
+  final RuleScope? scope,
 ) {
   static const Map<String, Severity?> severities = {
     'off': null,
@@ -307,6 +382,14 @@ class const _RuleConfig(
     'warning': Severity.warning,
     'error': Severity.error,
   };
+
+  static const String severityKey = 'severity';
+  static const String filesKey = 'files';
+  static const String excludeKey = 'exclude';
+
+  /// The keys of the long form that say which files a rule checks. The
+  /// engine reads them, so a rule never gets them among its options.
+  static const Set<String> scopeKeys = {filesKey, excludeKey};
 
   /// The severity, the default of [rule] when config leaves it out, or
   /// `null` when it's off. `parse-error` has no [rule], and is an error by
@@ -316,14 +399,15 @@ class const _RuleConfig(
     final name => severities[name],
   };
 
-  /// The rule's options from the file at [path], without `severity`: the
-  /// long form's map, or none at its key for the short form.
+  /// The rule's options from the file at [path], without `severity`,
+  /// `files` and `exclude`: the long form's map, or none at its key for the
+  /// short form.
   OptionValue options(String path) => switch (entry) {
     final entry? => YamlOptionValue.of(
       entry,
       name: key.value as String,
       path: path,
-      without: const {'severity'},
+      without: const {severityKey, ...scopeKeys},
     ),
     null => YamlOptionValue.empty(
       name: key.value as String,

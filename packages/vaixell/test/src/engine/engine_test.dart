@@ -33,11 +33,12 @@ final class const _FileRule({final bool skips = false}) extends Rule {
   ];
 }
 
-/// Reports 20 findings at the start of every file.
-final class const _RepeatRule(@override final String id) extends Rule {
+/// Reports [times] findings at the start of every file, 20 by default.
+final class const _RepeatRule(@override final String id, {final int times = 20})
+    extends Rule {
   @override
   List<Finding> check(DartFile file) => [
-    for (var i = 0; i < 20; i++) Finding(offset: 0, message: '$id $i'),
+    for (var i = 0; i < times; i++) Finding(offset: 0, message: '$id $i'),
   ];
 }
 
@@ -299,6 +300,320 @@ class Foo {
           );
         },
       );
+    });
+
+    group('directories', () {
+      const files = {
+        'lib/a.dart': 'void a() {}\n',
+        'bin/main.dart': 'void main() {}\nvoid run() {}\n',
+        'routes/index.dart': 'void onRequest() {}\n',
+        'routes/users/[id].dart': 'void onRequest() {}\n',
+        'test/a_test.dart': 'void helper() {}\n',
+        'main.dart': 'void root() {}\n',
+      };
+
+      Config directories(List<String> directories) => Config(
+        rules: const [ConfiguredRule(TopLevelFunctionRule(), Severity.error)],
+        directories: directories,
+      );
+
+      test('checks only lib without the key', () async {
+        final violations = await _run(files);
+        expect(violations.map((v) => v.path), ['lib/a.dart']);
+      });
+
+      test('checks the directories the config lists', () async {
+        final violations = await _run(
+          files,
+          config: directories(['lib', 'bin', 'routes']),
+        );
+        expect(violations.map((v) => v.id), [
+          'top-level-function:bin/main.dart:run',
+          'top-level-function:lib/a.dart:a',
+          'top-level-function:routes/index.dart:onRequest',
+          'top-level-function:routes/users/[id].dart:onRequest',
+        ]);
+      });
+
+      test('skips a directory that does not exist', () async {
+        final violations = await _run(
+          files,
+          config: directories(['lib', 'tool', 'routes/admin']),
+        );
+        expect(violations.map((v) => v.path), ['lib/a.dart']);
+      });
+
+      test('checks nothing with no directories', () async {
+        expect(await _run(files, config: directories([])), isEmpty);
+      });
+
+      test('applies exclude and the generated suffixes in every one', () async {
+        final violations = await _run(
+          {
+            ...files,
+            'routes/a.g.dart': 'void g() {}\n',
+            'routes/legacy/a.dart': 'void legacy() {}\n',
+            'routes/broken.dart': 'class {\n',
+          },
+          config: Config(
+            rules: const [
+              ConfiguredRule(TopLevelFunctionRule(), Severity.error),
+            ],
+            directories: const ['routes'],
+            exclude: [Glob('routes/legacy/**')],
+          ),
+        );
+        expect(violations.map((v) => v.id), [
+          'parse-error:routes/broken.dart',
+          'top-level-function:routes/index.dart:onRequest',
+          'top-level-function:routes/users/[id].dart:onRequest',
+        ]);
+      });
+
+      test('are relative to each package', () async {
+        final violations = await const Engine().run(
+          tree: MemorySourceTree({
+            'packages/api/routes/index.dart': 'void onRequest() {}\n',
+            'routes/index.dart': 'void onRequest() {}\n',
+          }),
+          packages: [
+            Package(path: 'packages/api', config: directories(['routes'])),
+          ],
+        );
+        expect(violations.map((v) => v.path), [
+          'packages/api/routes/index.dart',
+        ]);
+      });
+    });
+
+    group('rule scopes', () {
+      const files = {
+        'lib/a.dart': '',
+        'lib/history/b.dart': '',
+        'lib/main_dev.dart': '',
+        'test/a_test.dart': '',
+        'test/helpers/h.dart': '',
+        'tool/t.dart': '',
+        'main.dart': '',
+        '.dart_tool/x.dart': '',
+        'build/y.dart': '',
+      };
+
+      Future<List<String>> run(
+        List<ConfiguredRule> rules, {
+        Map<String, String> files = files,
+        List<String> directories = const ['lib'],
+      }) async => [
+        for (final violation in await _run(
+          files,
+          config: Config(rules: rules, directories: directories),
+        ))
+          '${violation.rule} ${violation.path}',
+      ];
+
+      ConfiguredRule scoped(
+        String id, {
+        List<String>? files,
+        List<String> exclude = const [],
+      }) => ConfiguredRule(
+        _RepeatRule(id, times: 1),
+        Severity.error,
+        scope: RuleScope(
+          files: files?.map(Glob.new).toList(),
+          exclude: exclude.map(Glob.new).toList(),
+        ),
+      );
+
+      test('limit a rule to its files, minus its excludes', () async {
+        expect(
+          await run([
+            scoped(
+              'history',
+              files: ['lib/history/**', 'lib/main_*.dart'],
+              exclude: ['lib/main_*.dart'],
+            ),
+            scoped('all'),
+          ]),
+          [
+            'all lib/a.dart',
+            'history lib/history/b.dart',
+            'all lib/history/b.dart',
+            'all lib/main_dev.dart',
+          ],
+        );
+      });
+
+      test('exclude files from one rule only', () async {
+        expect(
+          await run([
+            scoped('some', exclude: ['lib/history/**']),
+            scoped('all'),
+          ]),
+          [
+            'some lib/a.dart',
+            'all lib/a.dart',
+            'all lib/history/b.dart',
+            'some lib/main_dev.dart',
+            'all lib/main_dev.dart',
+          ],
+        );
+      });
+
+      test('widen what one rule reads beyond the directories', () async {
+        expect(
+          await run([
+            scoped('tests', files: ['test/**'], exclude: ['test/helpers/**']),
+            scoped('all'),
+          ]),
+          [
+            'all lib/a.dart',
+            'all lib/history/b.dart',
+            'all lib/main_dev.dart',
+            'tests test/a_test.dart',
+          ],
+        );
+      });
+
+      test('do not read the files no rule covers', () async {
+        final tree = MemorySourceTree(files);
+        await const Engine().run(
+          tree: tree,
+          packages: [
+            Package(
+              path: '',
+              config: Config(
+                rules: [
+                  scoped(
+                    'tests',
+                    files: ['test/**'],
+                    exclude: ['test/helpers/**'],
+                  ),
+                ],
+                directories: const [],
+              ),
+            ),
+          ],
+        );
+        expect(tree.reads, ['test/a_test.dart']);
+      });
+
+      test('reach every directory with a glob that starts with a '
+          'wildcard, but hidden ones and build', () async {
+        expect(
+          await run([
+            scoped('wild', files: ['**/*.dart']),
+            scoped('any', files: ['**']),
+            scoped('deep', files: ['t*/**']),
+          ], directories: const []),
+          [
+            'wild lib/a.dart',
+            'any lib/a.dart',
+            'wild lib/history/b.dart',
+            'any lib/history/b.dart',
+            'wild lib/main_dev.dart',
+            'any lib/main_dev.dart',
+            'wild test/a_test.dart',
+            'any test/a_test.dart',
+            'deep test/a_test.dart',
+            'wild test/helpers/h.dart',
+            'any test/helpers/h.dart',
+            'deep test/helpers/h.dart',
+            'wild tool/t.dart',
+            'any tool/t.dart',
+            'deep tool/t.dart',
+          ],
+        );
+      });
+
+      test('do not reach the files directly in the package', () async {
+        expect(
+          await run([
+            scoped('root', files: ['main.dart', '*.dart']),
+          ]),
+          isEmpty,
+        );
+      });
+
+      test('report a syntax error in a file only they reach', () async {
+        expect(
+          await run(
+            [
+              scoped('tests', files: ['test/**']),
+            ],
+            files: {
+              'test/a_test.dart': 'class {\n',
+              'tool/t.dart': 'class {\n',
+            },
+          ),
+          ['parse-error test/a_test.dart'],
+        );
+      });
+
+      test('skip generated and excluded files they reach', () async {
+        final violations = await _run(
+          {
+            'test/a.mocks.dart': '',
+            'test/legacy/a.dart': '',
+            'test/b.dart': '// GENERATED CODE\n',
+            'test/c.dart': '',
+          },
+          config: Config(
+            rules: [
+              scoped('tests', files: ['test/**']),
+            ],
+            exclude: [Glob('test/legacy/**')],
+          ),
+        );
+        expect(violations.map((v) => v.path), ['test/c.dart']);
+      });
+
+      test('do not reach into nested packages', () async {
+        final config = Config(
+          rules: [
+            scoped('tests', files: ['**/test/**', 'test/**']),
+          ],
+        );
+        final violations = await const Engine().run(
+          tree: MemorySourceTree({
+            'test/a_test.dart': '',
+            'packages/a/test/b_test.dart': '',
+            'vendor/c/test/c_test.dart': '',
+          }),
+          packages: [
+            Package(path: '', config: config),
+            Package(path: 'packages/a', config: config),
+          ],
+        );
+        expect(violations.map((v) => v.path), [
+          'packages/a/test/b_test.dart',
+          'test/a_test.dart',
+          'vendor/c/test/c_test.dart',
+        ]);
+      });
+
+      test('are relative to each package', () async {
+        final violations = await const Engine().run(
+          tree: MemorySourceTree({
+            'packages/a/test/a_test.dart': '',
+            'packages/a/lib/a.dart': '',
+            'test/root_test.dart': '',
+          }),
+          packages: [
+            Package(
+              path: 'packages/a',
+              config: Config(
+                rules: [
+                  scoped('tests', files: ['test/**']),
+                  scoped('lib', exclude: ['lib/a.dart']),
+                ],
+              ),
+            ),
+          ],
+        );
+        expect(violations.map((v) => v.id), [
+          'tests:packages/a/test/a_test.dart',
+        ]);
+      });
     });
 
     test('returns an unmodifiable list', () async {
@@ -1007,6 +1322,48 @@ class {
           violations.map((v) => v.path),
           equals(['lib/a.dart', 'test/b.mocks.dart']),
         );
+      });
+
+      test('are kept only in the files of their scope', () async {
+        final findings = [
+          at('lib/a.dart', 1),
+          at('pubspec.yaml', 1),
+          at('test/a_test.dart', 1),
+        ];
+        const files = {
+          'lib/a.dart': '',
+          'pubspec.yaml': '',
+          'test/a_test.dart': '',
+        };
+        Future<List<String>> paths(RuleScope scope) async => [
+          for (final violation in await _run(
+            files,
+            config: Config(
+              rules: const [],
+              packageRules: [
+                ConfiguredPackageRule(
+                  _PackageFindingsRule(findings),
+                  Severity.warning,
+                  scope: scope,
+                ),
+              ],
+            ),
+          ))
+            violation.path,
+        ];
+
+        expect(await paths(const RuleScope()), [
+          'lib/a.dart',
+          'pubspec.yaml',
+          'test/a_test.dart',
+        ]);
+        expect(await paths(RuleScope(exclude: [Glob('pubspec.yaml')])), [
+          'lib/a.dart',
+          'test/a_test.dart',
+        ]);
+        expect(await paths(RuleScope(files: [Glob('test/**')])), [
+          'test/a_test.dart',
+        ]);
       });
 
       test('are dropped in files the tree lacks', () async {
