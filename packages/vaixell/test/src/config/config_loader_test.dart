@@ -140,6 +140,56 @@ void main() {
         });
       }
 
+      group('generated', () {
+        test('uses the default suffixes without the key', () async {
+          final config = await _load('vaixell:\n');
+          expect(config.generated, isNull);
+          expect(config.isGenerated('lib/a.g.dart'), isTrue);
+          expect(config.isGenerated('lib/a.dart'), isFalse);
+        });
+
+        test('replaces the default suffixes with its globs', () async {
+          final config = await _load(
+            'vaixell:\n'
+            '  generated:\n'
+            '    - "**/*.g.dart"\n'
+            '    - lib/src/database/migrations.dart\n',
+          );
+          expect(config.isGenerated('lib/src/a.g.dart'), isTrue);
+          expect(
+            config.isGenerated('lib/src/database/migrations.dart'),
+            isTrue,
+          );
+          expect(config.isGenerated('lib/a.freezed.dart'), isFalse);
+          expect(config.isGenerated('lib/a.dart'), isFalse);
+          expect(config.generated!.clear, throwsUnsupportedError);
+        });
+
+        test('counts no file as generated with an empty key', () async {
+          for (final yaml in [
+            'vaixell:\n  generated:\n',
+            'vaixell:\n  generated: []\n',
+          ]) {
+            final config = await _load(yaml);
+            expect(config.generated, isEmpty, reason: yaml);
+            expect(config.isGenerated('lib/a.g.dart'), isFalse, reason: yaml);
+          }
+        });
+
+        test('is relative to the config file', () async {
+          final config = (await ConfigLoader(
+            MemorySourceTree({
+              'pkg/analysis_options.yaml':
+                  'vaixell:\n  generated: [lib/gen/**]\n',
+            }),
+            RuleSet(Recommended.rules),
+          ).loadIfPresent(path: 'pkg/analysis_options.yaml'))!;
+          expect(config.isGenerated('pkg/lib/gen/a.dart'), isTrue);
+          expect(config.isGenerated('lib/gen/a.dart'), isFalse);
+          expect(config.isGenerated('pkg2/lib/gen/a.dart'), isFalse);
+        });
+      });
+
       test('reads exclude globs', () async {
         final config = await _load(
           'vaixell:\n  exclude:\n    - lib/legacy/**\n    - "**/*.mapper.dart"\n',
@@ -280,7 +330,7 @@ void main() {
         'an unknown key': (
           'vaixell:\n  rule: {}\n',
           'analysis_options.yaml:2:3: Unknown key `rule` under `vaixell`. '
-              'Expected one of: include, rules, exclude.',
+              'Expected one of: include, rules, exclude, generated.',
         ),
         'an unknown preset': (
           'vaixell:\n  include: strict\n',
@@ -347,6 +397,18 @@ void main() {
         'a non-string exclude item': (
           'vaixell:\n  exclude: [1]\n',
           'analysis_options.yaml:2:13: `exclude` must be a list of globs.',
+        ),
+        'non-list generated': (
+          'vaixell:\n  generated: "*.g.dart"\n',
+          'analysis_options.yaml:2:14: `generated` must be a list of globs.',
+        ),
+        'a non-string generated item': (
+          'vaixell:\n  generated:\n    - 1\n',
+          'analysis_options.yaml:3:7: `generated` must be a list of globs.',
+        ),
+        'an invalid generated glob': (
+          'vaixell:\n  generated: ["lib/[a"]\n',
+          'analysis_options.yaml:2:15: Invalid glob `lib/[a`: ',
         ),
         'an invalid glob': (
           'vaixell:\n  exclude: ["lib/[a"]\n',

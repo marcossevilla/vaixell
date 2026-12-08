@@ -50,6 +50,11 @@ class const Config({
   /// repository root, or `''` for the root itself.
   final String root = '',
 
+  /// Globs, relative to [root], for the files that a code generator writes,
+  /// which aren't checked, or `null` for the files that end in one of the
+  /// [generatedSuffixes].
+  final List<Glob>? generated,
+
   /// Globs, relative to [packageRoot], for more files that aren't checked:
   /// those under `analyzer: exclude:` in the `analysis_options.yaml` of a
   /// package that takes this config from another file.
@@ -61,9 +66,9 @@ class const Config({
   final String packageRoot = '',
 }) {
   /// Creates a config that runs [rules] and [packageRules] and skips files
-  /// that match any of the [exclude] globs, which are relative to [root],
-  /// or any of the [packageExclude] globs, which are relative to
-  /// [packageRoot].
+  /// that match any of the [exclude] or [generated] globs, which are
+  /// relative to [root], or any of the [packageExclude] globs, which are
+  /// relative to [packageRoot].
   this;
 
   /// Creates the config that runs each of [rules], file and package rules
@@ -80,6 +85,7 @@ class const Config({
     bool recommended = true,
     List<Glob> exclude = const [],
     String root = '',
+    List<Glob>? generated,
   }) {
     Severity? severityOf(RuleEntry entry) =>
         switch (severities.containsKey(entry.id)) {
@@ -116,6 +122,7 @@ class const Config({
       parseErrorSeverity: severities[parseErrorId] ?? Severity.error,
       exclude: List.unmodifiable(exclude),
       root: root,
+      generated: generated == null ? null : List.unmodifiable(generated),
     );
   }
 
@@ -136,6 +143,21 @@ class const Config({
   /// its severity is set under `rules:` like one.
   static const String parseErrorId = 'parse-error';
 
+  /// The suffixes of the files that code generators write, which count as
+  /// generated unless config lists its own [generated] globs.
+  static const List<String> generatedSuffixes = [
+    '.g.dart',
+    '.freezed.dart',
+    '.gr.dart',
+    '.gen.dart',
+    '.mocks.dart',
+    '.pb.dart',
+    '.pbenum.dart',
+    '.pbgrpc.dart',
+    '.pbjson.dart',
+    '.pbserver.dart',
+  ];
+
   /// This config for the package at [packageRoot], which takes it from
   /// another file: it also skips the files that match any of the
   /// [packageExclude] globs, which are relative to [packageRoot].
@@ -145,6 +167,7 @@ class const Config({
     parseErrorSeverity: parseErrorSeverity,
     exclude: exclude,
     root: root,
+    generated: generated,
     packageExclude: List.unmodifiable(packageExclude),
     packageRoot: packageRoot,
   );
@@ -154,6 +177,14 @@ class const Config({
   bool excludes(String path) =>
       _matches(exclude, root, path) ||
       _matches(packageExclude, packageRoot, path);
+
+  /// Whether a code generator writes the file at [path], relative to the
+  /// repository root, going by its name: it matches one of the [generated]
+  /// globs, or without them, ends in one of the [generatedSuffixes].
+  bool isGenerated(String path) => switch (generated) {
+    null => generatedSuffixes.any(path.endsWith),
+    final globs => _matches(globs, root, path),
+  };
 
   /// Whether [path] matches one of the [globs], which are relative to
   /// [root].

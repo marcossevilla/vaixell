@@ -5,8 +5,9 @@
 /// parse-only AST in private classes; they are parts because the model's
 /// families are sealed, so only this library can implement them.
 ///
-/// [Ignores] is the exception to "rules check": the engine reads ignore
-/// comments to drop findings, and rules never read them.
+/// [Ignores] and [GeneratedHeader] are the exceptions to "rules check": the
+/// engine reads ignore comments to drop findings, and the header of a
+/// generated file to skip it, and rules never read them.
 library;
 
 import 'package:analyzer/dart/analysis/results.dart';
@@ -37,6 +38,7 @@ part 'expressions/enclosed.dart';
 part 'expressions/expressions.dart';
 part 'expressions/type_annotations.dart';
 part 'expressions/uses.dart';
+part 'generated_header.dart';
 part 'ignores.dart';
 part 'reportable.dart';
 part 'syntax_error.dart';
