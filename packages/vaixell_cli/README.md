@@ -16,7 +16,7 @@ If the CLI application is available on [pub](https://pub.dev), activate globally
 <!-- x-release-please-start-version -->
 
 ```sh
-dart pub global activate vaixell_cli 0.1.0-dev.2
+dart pub global activate vaixell_cli 0.1.0-dev.3
 ```
 
 <!-- x-release-please-end -->
