@@ -143,8 +143,8 @@ sealed class RuleEntry {
 /// An architecture rule.
 ///
 /// A rule overrides [check], or mixes in [ChecksDeclarations],
-/// [ChecksMembers], [ChecksImports], [ChecksExpressions] or
-/// [ChecksTypeAnnotations], which implement [check] by asking about one
+/// [ChecksMembers], [ChecksImports], [ChecksDirectives], [ChecksExpressions]
+/// or [ChecksTypeAnnotations], which implement [check] by asking about one
 /// kind of element at a time. They chain through `super`, so they combine
 /// in any order.
 abstract base class const Rule() implements RuleEntry {
@@ -329,6 +329,28 @@ base mixin ChecksImports on Rule {
     file,
     super.check(file),
     () => [for (final import in file.imports) checkImport(file, import)],
+  );
+}
+
+/// Calls [checkDirective] for every `import`, `export` and `part` in the
+/// file, in source order. A rule that mixes in [ChecksImports] too is asked
+/// about each import twice.
+base mixin ChecksDirectives on Rule {
+  /// The finding for [directive] in [file], if any.
+  Finding? checkDirective(DartFile file, Directive directive);
+
+  @override
+  List<Finding> check(DartFile file) => _addFindings(
+    file,
+    super.check(file),
+    () => [
+      for (final directive in <Directive>[
+        ...file.imports,
+        ...file.exports,
+        ...file.parts,
+      ]..sort((a, b) => a.offset.compareTo(b.offset)))
+        checkDirective(file, directive),
+    ],
   );
 }
 

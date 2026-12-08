@@ -35,6 +35,17 @@ abstract interface class DartFile {
   /// The `import` directives, in source order.
   List<Import> get imports;
 
+  /// The `export` directives, in source order.
+  List<Export> get exports;
+
+  /// The `part` directives, in source order.
+  List<Part> get parts;
+
+  /// What follows `part of`: a URI as written, such as `a.dart`, or a
+  /// library name, such as `my.library`. `null` when the file isn't a part,
+  /// and `''` when the URI isn't a plain string.
+  String? get partOf;
+
   /// The top-level declarations, in source order, with one
   /// [TopLevelVariable] per declared name.
   List<Declaration> get declarations;

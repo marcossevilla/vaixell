@@ -101,6 +101,20 @@ final class _ReversedRule extends Rule
   Finding? checkTypeAnnotation(TypeAnnotation type) => report(type, 'type');
 }
 
+/// Reports every directive, by its kind and URI.
+final class _DirectivesRule extends Rule with _Reports, ChecksDirectives {
+  @override
+  String get id => 'directives';
+
+  @override
+  Finding? checkDirective(DartFile file, Directive directive) =>
+      report(directive, switch (directive) {
+        Import(:final uri) => 'import $uri',
+        Export(:final uri) => 'export $uri',
+        Part(:final uri) => 'part $uri',
+      });
+}
+
 final class _ModelsRule extends Rule
     with _Reports, ChecksDeclarations, SkipsDirectories {
   @override
@@ -284,6 +298,34 @@ void f() {}
       final rule = _NothingRule();
       expect(rule.check(_parse('void f() {}')), isEmpty);
       expect(rule.hooks, isEmpty);
+    });
+  });
+
+  group(ChecksDirectives, () {
+    test('visits imports, exports and parts in source order', () {
+      final rule = _DirectivesRule();
+      final findings = rule.check(
+        _parse(
+          "export 'e.dart';\n"
+          "import 'a.dart';\n"
+          "part 'p.dart';\n"
+          "import 'b.dart';\n",
+        ),
+      );
+      final expected = [
+        'export e.dart',
+        'import a.dart',
+        'part p.dart',
+        'import b.dart',
+      ];
+      expect(rule.hooks, expected);
+      expect(findings.map((f) => f.message), expected);
+      expect(findings.map((f) => f.symbol), [
+        'e.dart',
+        'a.dart',
+        'p.dart',
+        'b.dart',
+      ]);
     });
   });
 

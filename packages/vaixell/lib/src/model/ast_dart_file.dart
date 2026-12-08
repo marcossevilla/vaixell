@@ -46,6 +46,29 @@ final class _AstDartFile(
   ]);
 
   @override
+  late final List<Export> exports = List.unmodifiable([
+    for (final directive in result.unit.directives)
+      if (directive is ast.ExportDirective) _AstExport(this, directive),
+  ]);
+
+  @override
+  late final List<Part> parts = List.unmodifiable([
+    for (final directive in result.unit.directives)
+      if (directive is ast.PartDirective) _AstPart(this, directive),
+  ]);
+
+  @override
+  late final String? partOf = switch (result.unit.directives
+      .whereType<ast.PartOfDirective>()
+      .firstOrNull) {
+    null => null,
+    ast.PartOfDirective(:final uri?) => uri.stringValue ?? '',
+    ast.PartOfDirective(:final libraryName?) =>
+      libraryName.tokens.map((token) => token.lexeme).join(),
+    ast.PartOfDirective() => '',
+  };
+
+  @override
   late final List<Declaration> declarations = List.unmodifiable([
     for (final node in result.unit.declarations)
       if (node is ast.TopLevelVariableDeclaration)
