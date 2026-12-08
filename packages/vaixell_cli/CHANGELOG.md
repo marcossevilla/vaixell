@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-dev.3](https://github.com/marcossevilla/vaixell/compare/vaixell_cli-v0.1.0-dev.2...vaixell_cli-v0.1.0-dev.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* **cli:** allow pub_updater 0.5.x to resolve alongside very_good_cli ([#126](https://github.com/marcossevilla/vaixell/issues/126)) ([35c5a56](https://github.com/marcossevilla/vaixell/commit/35c5a5699598faca22255aaffdfe6024b52ab299))
+
 ## [0.1.0-dev.2](https://github.com/marcossevilla/vaixell/compare/vaixell_cli-v0.1.0-dev.1...vaixell_cli-v0.1.0-dev.2) (2026-12-07)
 
 
