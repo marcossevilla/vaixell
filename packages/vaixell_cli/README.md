@@ -66,6 +66,10 @@ $ vaixell --help
 See the [rules documentation][rules_link] for every supported rule and how to
 configure them.
 
+To write rules of your own, test them with `package:vaixell/testing.dart` and
+run them with `VaixellCommandRunner(rules: …)`, see
+[Write your own rule][custom_rules_link].
+
 In `--format=json` output, each violation of a built-in rule has a `docs` key
 with the URL of its rule's page, and the `--format=github` step summary links
 each rule to it. Violations of custom rules have no `docs`.
@@ -94,6 +98,7 @@ $ open coverage/index.html
 ---
 
 [coverage_badge]: coverage_badge.svg
+[custom_rules_link]: https://github.com/marcossevilla/vaixell/blob/main/docs/custom-rules.md
 [rules_link]: https://github.com/marcossevilla/vaixell/tree/main/docs
 [license_badge]: https://img.shields.io/badge/license-MIT-blue.svg
 [license_link]: https://opensource.org/licenses/MIT
