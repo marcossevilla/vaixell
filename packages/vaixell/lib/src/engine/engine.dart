@@ -15,25 +15,14 @@ class const Engine() {
   /// Creates an engine.
   this;
 
-  /// The suffixes of files produced by code generators, which aren't
-  /// checked.
-  static const List<String> _generatedSuffixes = [
-    '.g.dart',
-    '.freezed.dart',
-    '.gr.dart',
-    '.gen.dart',
-    '.mocks.dart',
-    '.pb.dart',
-    '.pbenum.dart',
-    '.pbgrpc.dart',
-    '.pbjson.dart',
-    '.pbserver.dart',
-  ];
-
   /// Reads files from [tree] and checks every Dart file under each of the
   /// [packages]' `lib/` that isn't generated or excluded by its config, with
   /// the rules enabled in that config. A file that doesn't parse only gets a
   /// `parse-error`, which is always on.
+  ///
+  /// A file is generated when its config says so by its name, or when it
+  /// has a [GeneratedHeader]. Such a file gets no findings at all, not even
+  /// a `parse-error`.
   ///
   /// Then it runs the package rules enabled in each package's config once,
   /// on the package. Their findings can be in any file of the package.
@@ -58,11 +47,13 @@ class const Engine() {
       final checked = <String, _Checked>{};
       for (final path in await _dartFiles(tree, package)) {
         final file = _parse(package, path, await tree.read(path));
+        final generated = GeneratedHeader.of(file).isPresent;
         checked[path] = (
           parses: file.errors.isEmpty,
           ignores: Ignores.of(file),
+          generated: generated,
         );
-        byPath[path] = _check(package, file);
+        if (!generated) byPath[path] = _check(package, file);
       }
       for (final found in await _packageFindings(
         tree,
@@ -109,9 +100,10 @@ class const Engine() {
     ];
   }
 
-  /// Whether [path] is generated or excluded by the config of [package].
+  /// Whether [path] is generated, going by its name, or excluded by the
+  /// config of [package].
   bool _skips(Package package, String path) =>
-      _generatedSuffixes.any(path.endsWith) || package.config.excludes(path);
+      package.config.isGenerated(path) || package.config.excludes(path);
 
   List<_Found> _check(Package package, DartFile file) {
     return switch (file.errors) {
@@ -174,8 +166,8 @@ class const Engine() {
     if (_skips(files.package, path)) return false;
     if (!await files.exists(path)) return false;
     if (!path.endsWith('.dart')) return true;
-    if (!files.parses(path)) return false;
-    final ignores = await files.ignores(path);
+    final (:parses, :ignores, :generated) = await files.read(path);
+    if (generated || !parses) return false;
     return !ignores.turnsOff(rule, line: finding.line);
   }
 
@@ -224,10 +216,10 @@ class const Engine() {
   }
 }
 
-/// What the engine keeps of a Dart file the rules checked: whether it
-/// parses and its ignore comments, not the file, so a run holds one syntax
-/// tree at a time.
-typedef _Checked = ({bool parses, Ignores ignores});
+/// What the engine keeps of a Dart file it read: whether it parses, its
+/// ignore comments and whether its header says it's generated, not the
+/// file, so a run holds one syntax tree at a time.
+typedef _Checked = ({bool parses, Ignores ignores, bool generated});
 
 /// The Dart file at [path] of [package] with [content].
 DartFile _parse(Package package, String path, String content) {
@@ -253,8 +245,9 @@ final class _Reported(
   /// Whether [tree] has each file the rules didn't check, by path.
   final Map<String, bool> _exists = {};
 
-  /// The ignore comments of the Dart files the rules didn't check, by path.
-  final Map<String, Ignores> _unchecked = {};
+  /// What the engine keeps of the Dart files the rules didn't check, by
+  /// path.
+  final Map<String, _Checked> _unchecked = {};
 
   /// Whether the file at [path] exists. A file the rules checked does.
   Future<bool> exists(String path) async {
@@ -262,16 +255,17 @@ final class _Reported(
     return _exists[path] ??= await tree.exists(path);
   }
 
-  /// Whether the Dart file at [path] parses, which the engine only knows of
-  /// a file the rules checked. Any other counts as parsing.
-  bool parses(String path) => checked[path]?.parses ?? true;
-
-  /// The ignore comments of the Dart file at [path].
-  Future<Ignores> ignores(String path) async {
-    final known = checked[path]?.ignores ?? _unchecked[path];
+  /// What the engine keeps of the Dart file at [path]. Whether it parses is
+  /// only known of a file the rules checked: any other counts as parsing.
+  Future<_Checked> read(String path) async {
+    final known = checked[path] ?? _unchecked[path];
     if (known != null) return known;
     final file = _parse(package, path, await tree.read(path));
-    return _unchecked[path] = Ignores.of(file);
+    return _unchecked[path] = (
+      parses: true,
+      ignores: Ignores.of(file),
+      generated: GeneratedHeader.of(file).isPresent,
+    );
   }
 }
 

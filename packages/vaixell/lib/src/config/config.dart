@@ -49,9 +49,15 @@ class const Config({
   /// The directory of the file that declared this config, relative to the
   /// repository root, or `''` for the root itself.
   final String root = '',
+
+  /// Globs, relative to [root], for the files that a code generator writes,
+  /// which aren't checked, or `null` for the files that end in one of the
+  /// [generatedSuffixes].
+  final List<Glob>? generated,
 }) {
   /// Creates a config that runs [rules] and [packageRules] and skips files
-  /// that match any of the [exclude] globs, which are relative to [root].
+  /// that match any of the [exclude] or [generated] globs, which are
+  /// relative to [root].
   this;
 
   /// Creates the config that runs each of [rules], file and package rules
@@ -68,6 +74,7 @@ class const Config({
     bool recommended = true,
     List<Glob> exclude = const [],
     String root = '',
+    List<Glob>? generated,
   }) {
     Severity? severityOf(RuleEntry entry) =>
         switch (severities.containsKey(entry.id)) {
@@ -104,6 +111,7 @@ class const Config({
       parseErrorSeverity: severities[parseErrorId] ?? Severity.error,
       exclude: List.unmodifiable(exclude),
       root: root,
+      generated: generated == null ? null : List.unmodifiable(generated),
     );
   }
 
@@ -124,13 +132,40 @@ class const Config({
   /// its severity is set under `rules:` like one.
   static const String parseErrorId = 'parse-error';
 
+  /// The suffixes of the files that code generators write, which count as
+  /// generated unless config lists its own [generated] globs.
+  static const List<String> generatedSuffixes = [
+    '.g.dart',
+    '.freezed.dart',
+    '.gr.dart',
+    '.gen.dart',
+    '.mocks.dart',
+    '.pb.dart',
+    '.pbenum.dart',
+    '.pbgrpc.dart',
+    '.pbjson.dart',
+    '.pbserver.dart',
+  ];
+
   /// Whether [path], relative to the repository root, matches one of the
   /// [exclude] globs.
-  bool excludes(String path) {
-    if (root.isEmpty) return exclude.any((glob) => glob.matches(path));
+  bool excludes(String path) => _matches(exclude, path);
+
+  /// Whether a code generator writes the file at [path], relative to the
+  /// repository root, going by its name: it matches one of the [generated]
+  /// globs, or without them, ends in one of the [generatedSuffixes].
+  bool isGenerated(String path) => switch (generated) {
+    null => generatedSuffixes.any(path.endsWith),
+    final globs => _matches(globs, path),
+  };
+
+  /// Whether [path] matches one of the [globs], which are relative to
+  /// [root].
+  bool _matches(List<Glob> globs, String path) {
+    if (root.isEmpty) return globs.any((glob) => glob.matches(path));
     if (!path.startsWith('$root/')) return false;
     final relative = path.substring(root.length + 1);
-    return exclude.any((glob) => glob.matches(relative));
+    return globs.any((glob) => glob.matches(relative));
   }
 }
 

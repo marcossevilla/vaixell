@@ -184,6 +184,38 @@ void main() {
       });
     });
 
+    group('isGenerated', () {
+      test('goes by the default suffixes without globs', () {
+        const config = Config(rules: []);
+        for (final suffix in Config.generatedSuffixes) {
+          expect(config.isGenerated('lib/a$suffix'), isTrue, reason: suffix);
+        }
+        expect(config.isGenerated('lib/a.dart'), isFalse);
+        expect(config.isGenerated('lib/g.dart'), isFalse);
+      });
+
+      test('goes by the globs, relative to the root, when given', () {
+        final config = Config(
+          rules: const [],
+          root: 'pkg',
+          generated: [Glob('lib/gen/**')],
+        );
+        expect(config.isGenerated('pkg/lib/gen/a.dart'), isTrue);
+        expect(config.isGenerated('pkg/lib/a.g.dart'), isFalse);
+        expect(config.isGenerated('lib/gen/a.dart'), isFalse);
+      });
+
+      test('configure keeps the globs, unmodifiable', () {
+        final config = Config.configure(
+          RuleSet(const []),
+          options: (_) => _MockOptionValue(),
+          generated: [Glob('lib/gen/**')],
+        );
+        expect(config.isGenerated('lib/gen/a.dart'), isTrue);
+        expect(config.generated!.clear, throwsUnsupportedError);
+      });
+    });
+
     test('has no package rules unless given', () {
       expect(const Config(rules: []).packageRules, isEmpty);
     });
