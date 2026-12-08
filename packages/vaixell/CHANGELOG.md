@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.0-dev.4](https://github.com/marcossevilla/vaixell/compare/vaixell-v0.1.0-dev.3...vaixell-v0.1.0-dev.4) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* add exports, parts and combinators to the model ([#128](https://github.com/marcossevilla/vaixell/issues/128))
+
+### Features
+
+* add exports, parts and combinators to the model ([#128](https://github.com/marcossevilla/vaixell/issues/128)) ([a0dfd3b](https://github.com/marcossevilla/vaixell/commit/a0dfd3b7b8c46561dfd550b8b5320573822544be))
+
 ## [0.1.0-dev.3](https://github.com/marcossevilla/vaixell/compare/vaixell-v0.1.0-dev.2...vaixell-v0.1.0-dev.3) (2026-12-08)
 
 
