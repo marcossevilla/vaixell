@@ -184,6 +184,49 @@ void main() {
       });
     });
 
+    group('forPackage', () {
+      test('also excludes the globs of the package', () {
+        final config = Config(
+          rules: const [],
+          exclude: [Glob('lib/legacy/**')],
+        ).forPackage('packages/a', [Glob('lib/gen/*')]);
+        expect(config.root, isEmpty);
+        expect(config.packageRoot, 'packages/a');
+        expect(config.excludes('packages/a/lib/gen/a.dart'), isTrue);
+        expect(config.excludes('lib/legacy/a.dart'), isTrue);
+        expect(config.excludes('packages/b/lib/gen/a.dart'), isFalse);
+        expect(config.excludes('lib/gen/a.dart'), isFalse);
+        expect(config.excludes('packages/a/lib/a.dart'), isFalse);
+      });
+
+      test('keeps the rules, severities and excludes', () {
+        final exclude = [Glob('lib/legacy/**')];
+        final config = Config(
+          rules: const [],
+          parseErrorSeverity: Severity.warning,
+          exclude: exclude,
+          root: 'packages',
+        );
+        final forPackage = config.forPackage('packages/a', [Glob('lib/gen/*')]);
+        expect(forPackage.rules, same(config.rules));
+        expect(forPackage.packageRules, same(config.packageRules));
+        expect(forPackage.parseErrorSeverity, Severity.warning);
+        expect(forPackage.exclude, equals(exclude));
+        expect(forPackage.root, 'packages');
+        expect(
+          () => forPackage.packageExclude.add(Glob('a')),
+          throwsUnsupportedError,
+        );
+      });
+
+      test('matches the globs of the root package against whole paths', () {
+        final config = const Config(rules: [])
+            .forPackage('', [Glob('lib/gen/*')]);
+        expect(config.excludes('lib/gen/a.dart'), isTrue);
+        expect(config.excludes('packages/a/lib/gen/a.dart'), isFalse);
+      });
+    });
+
     test('has no package rules unless given', () {
       expect(const Config(rules: []).packageRules, isEmpty);
     });

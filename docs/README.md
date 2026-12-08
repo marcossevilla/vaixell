@@ -8,7 +8,8 @@ These files are never checked:
 
 - Files with a generated suffix, such as `.g.dart`, `.freezed.dart` or
   `.mocks.dart`.
-- Files that match a glob under `analyzer: exclude:` in the
+- Files that match a glob under `analyzer: exclude:` in the package's own
+  `analysis_options.yaml`, with or without a `vaixell:` key, or in the
   `analysis_options.yaml` that the package's `vaixell:` config comes from.
 - Files that match a glob under `vaixell: exclude:`.
 
@@ -61,6 +62,12 @@ vaixell:
 - `exclude`: globs, relative to the package, for files that aren't checked.
   The globs under `analyzer: exclude:` in the same file apply too, so there's
   no need to repeat them.
+
+A package without a `vaixell:` key takes the config of the nearest
+`analysis_options.yaml` above it that has one. The globs under
+`analyzer: exclude:` in the package's own file still apply, relative to the
+package, since the analyzer skips those files too. Those of files in between
+don't, and the analyzer's `include:` is never followed.
 
 Unknown keys, rules and presets are errors. `parse-error` can't be turned off.
 
