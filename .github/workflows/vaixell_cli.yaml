@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/vaixell_cli.yaml"
+      - "docs/custom-rules.md"
       - "packages/vaixell/**"
       - "packages/vaixell_cli/**"
       - "pubspec.yaml"
@@ -16,6 +17,7 @@ on:
       - main
     paths:
       - ".github/workflows/vaixell_cli.yaml"
+      - "docs/custom-rules.md"
       - "packages/vaixell/**"
       - "packages/vaixell_cli/**"
       - "pubspec.yaml"
