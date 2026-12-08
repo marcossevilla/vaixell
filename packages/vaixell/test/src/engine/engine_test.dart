@@ -436,6 +436,23 @@ void foo() {}
         ]);
       });
 
+      test('accept underscores in place of hyphens', () async {
+        final violations = await _run({
+          'lib/a.dart': '''
+// ignore_for_file: static_method, avoid_print
+class C {
+  static void a() {}
+}
+
+void foo() {} // ignore: top_level_function
+void bar() {}
+''',
+        });
+        expect(violations.map((v) => v.id), [
+          'top-level-function:lib/a.dart:bar',
+        ]);
+      });
+
       test('leave the ids of the others when code is added', () async {
         const source = 'void foo() {}\nvoid foo() {}\n';
         final before = await _run({'lib/a.dart': source});
@@ -535,6 +552,17 @@ class B {
         final violations = await _run({
           'lib/a.dart': '''
 // ignore_for_file: parse-error
+class {
+''',
+        });
+        expect(violations.map((v) => v.rule), ['parse-error']);
+      });
+
+      test('cannot turn off parse-error with underscores', () async {
+        final violations = await _run({
+          'lib/a.dart': '''
+// ignore_for_file: parse_error
+// ignore: parse_error
 class {
 ''',
         });

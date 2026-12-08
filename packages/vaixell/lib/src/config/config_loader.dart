@@ -32,9 +32,13 @@ class const ConfigLoader(
   ///
   /// Throws a [ConfigException] when the file isn't valid YAML or the
   /// `vaixell:` section is invalid.
-  Future<Config?> loadIfPresent({String path = defaultPath}) async {
+  Future<Config?> loadIfPresent({String path = defaultPath}) async =>
+      (await _file(path))?.config(rules);
+
+  /// The config file at [path] in [tree], or `null` when there's none.
+  Future<_ConfigFile?> _file(String path) async {
     if (!await tree.exists(path)) return null;
-    return _ConfigFile.parse(path, await tree.read(path)).config(rules);
+    return _ConfigFile.parse(path, await tree.read(path));
   }
 }
 
@@ -319,7 +323,9 @@ class const _RuleConfig(
 /// Finds the config for each package: the nearest `analysis_options.yaml`
 /// with a `vaixell:` key, from the package directory up to the root.
 ///
-/// Configs are never merged.
+/// Configs are never merged. The `analyzer: exclude:` globs of the package's
+/// own `analysis_options.yaml` always apply, though, with or without a
+/// `vaixell:` key, since the analyzer skips those files too.
 class const ConfigResolver(
   /// The loader that reads the config files.
   final ConfigLoader loader,
@@ -330,11 +336,13 @@ class const ConfigResolver(
   /// Returns the config for each package directory in [packages], relative
   /// to the root, keyed by directory: the nearest one, or the
   /// [Config.recommended] one for the loader's rules when no file up to the
-  /// root has a `vaixell:` key. Each file is read at most once per call.
+  /// root has a `vaixell:` key. When it doesn't come from the package's own
+  /// file, it also excludes the globs under `analyzer: exclude:` in that
+  /// file, relative to the package. Each file is read at most once per call.
   ///
   /// Throws a [ConfigException] for the first invalid file on the way.
   Future<Map<String, Config>> forPackages(Iterable<String> packages) async {
-    final cache = <String, Future<Config?>>{};
+    final cache = <String, Future<_Loaded?>>{};
     return {
       for (final package in packages)
         package: await _forPackage(package, cache),
@@ -343,16 +351,44 @@ class const ConfigResolver(
 
   Future<Config> _forPackage(
     String package,
-    Map<String, Future<Config?>> cache,
+    Map<String, Future<_Loaded?>> cache,
   ) async {
+    var packageExclude = const <Glob>[];
     for (var dir = package; ; dir = p.posix.dirname(dir).asTreePath) {
       final path = p.posix.join(dir, ConfigLoader.defaultPath);
-      final config = await cache.putIfAbsent(
-        path,
-        () => loader.loadIfPresent(path: path),
-      );
-      if (config != null) return config;
-      if (dir.isEmpty) return Config.recommended(loader.rules);
+      final loaded = await cache.putIfAbsent(path, () => _load(path));
+      if (loaded?.config case final config?) {
+        return _excluding(config, package, packageExclude);
+      }
+      if (dir == package) packageExclude = loaded?.analyzerExclude ?? const [];
+      if (dir.isEmpty) {
+        return _excluding(
+          Config.recommended(loader.rules),
+          package,
+          packageExclude,
+        );
+      }
     }
   }
+
+  /// What the file at [path] sets, or `null` when there's no file.
+  Future<_Loaded?> _load(String path) async =>
+      switch (await loader._file(path)) {
+        null => null,
+        final file => (
+          config: file.config(loader.rules),
+          analyzerExclude: file.analyzerExclude,
+        ),
+      };
+
+  /// The [config] that also skips the files of [package] that match its
+  /// [packageExclude] globs, or the [config] itself when there are none.
+  Config _excluding(Config config, String package, List<Glob> packageExclude) =>
+      packageExclude.isEmpty
+      ? config
+      : config.forPackage(package, packageExclude);
 }
+
+/// What one config file sets: its [Config], or `null` without a `vaixell:`
+/// key, and the globs of its `analyzer: exclude:`.
+typedef _Loaded = ({Config? config, List<Glob> analyzerExclude});
