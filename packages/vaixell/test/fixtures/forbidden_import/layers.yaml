@@ -1,0 +1,12 @@
+imports:
+  - files: lib/domain/**
+    forbid:
+      - package:flutter/
+      - package:dio/
+      - dart:io
+  - files: ["lib/**"]
+    exclude: ["lib/main_*.dart", lib/bootstrap.dart]
+    forbid:
+      - package:remote_storage/
+      - lib/data/**
+  - forbid: [package:mockito/]

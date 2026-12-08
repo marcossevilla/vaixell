@@ -1,0 +1,3 @@
+imports:
+  - files: lib/**
+    forbid: package:flutter/

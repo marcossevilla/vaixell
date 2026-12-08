@@ -1,5 +1,6 @@
 import 'package:vaixell/src/rules/await_receiver.dart';
 import 'package:vaixell/src/rules/extension_declaration.dart';
+import 'package:vaixell/src/rules/forbidden_import.dart';
 import 'package:vaixell/src/rules/generated_json.dart';
 import 'package:vaixell/src/rules/raw_json.dart';
 import 'package:vaixell/src/rules/rule.dart';
@@ -8,7 +9,9 @@ import 'package:vaixell/src/rules/throwaway_instance.dart';
 import 'package:vaixell/src/rules/top_level_function.dart';
 import 'package:vaixell/src/rules/top_level_variable.dart';
 
-/// The rules that ship with vaixell, which the `recommended` preset enables.
+/// The rules that ship with vaixell. The `recommended` preset enables those
+/// that are [RuleEntry.recommended], which is all but the ones that do
+/// nothing without options, such as `forbidden-import`.
 abstract final class Recommended {
   /// vaixell's rules, in reporting order.
   ///
@@ -24,5 +27,10 @@ abstract final class Recommended {
     RawJsonRule(),
     GeneratedJsonRule(),
     AwaitReceiverRule(),
+    RuleFactory(
+      ForbiddenImportRule.ruleId,
+      ForbiddenImportRule.fromOptions,
+      recommended: false,
+    ),
   ];
 }
