@@ -85,9 +85,9 @@ void main() {
           '../b.dart',
         ]);
         expect(imports.map((i) => i.kind), [
-          ImportKind.dart,
-          ImportKind.package,
-          ImportKind.relative,
+          UriKind.dart,
+          UriKind.package,
+          UriKind.relative,
         ]);
       });
 
@@ -153,6 +153,175 @@ void main() {
         test('is null for package imports when the name is unknown', () {
           expect(pathOf('package:app/b.dart', packageName: null), isNull);
         });
+      });
+    });
+
+    group('import details', () {
+      const source =
+          "import 'a.dart';\n"
+          "import 'b.dart' as b show B, C hide D show E;\n"
+          "import 'c.dart' deferred as c;\n"
+          "import 'd.dart'\n"
+          "    if (dart.library.io) 'd_io.dart'\n"
+          "    if (dart.library.js_interop) 'd_web.dart' hide F;\n";
+
+      test('are empty for a plain import', () {
+        final import = _parse(source).imports.first;
+        expect(import.prefix, isNull);
+        expect(import.isDeferred, isFalse);
+        expect(import.shownNames, isEmpty);
+        expect(import.hiddenNames, isEmpty);
+        expect(import.conditionalUris, isEmpty);
+      });
+
+      test('have the prefix and the names of every combinator', () {
+        final import = _parse(source).imports[1];
+        expect(import.prefix, 'b');
+        expect(import.isDeferred, isFalse);
+        expect(import.shownNames, ['B', 'C', 'E']);
+        expect(import.hiddenNames, ['D']);
+        expect(import.shownNames, same(import.shownNames));
+        expect(import.shownNames.clear, throwsUnsupportedError);
+      });
+
+      test('know deferred imports', () {
+        final import = _parse(source).imports[2];
+        expect(import.prefix, 'c');
+        expect(import.isDeferred, isTrue);
+      });
+
+      test('have the URIs of their if branches', () {
+        final import = _parse(source).imports[3];
+        expect(import.uri, 'd.dart');
+        expect(import.conditionalUris, ['d_io.dart', 'd_web.dart']);
+        expect(import.hiddenNames, ['F']);
+        expect(import.path, 'lib/d.dart');
+        expect(import.conditionalUris.clear, throwsUnsupportedError);
+      });
+
+      test('have an empty conditional URI when it is not a plain string', () {
+        final import = _parse(
+          r"import 'a.dart' if (dart.library.io) '$a';"
+          '\n',
+        ).imports.single;
+        expect(import.conditionalUris, ['']);
+      });
+    });
+
+    group('exports', () {
+      const source =
+          "import 'dart:async';\n"
+          "export 'package:app/b.dart' show B hide C;\n"
+          "part 'c.dart';\n"
+          "export '../d.dart' if (dart.library.io) 'd_io.dart';\n"
+          "export 'dart:io';\n";
+
+      DartFile parse() => _parse(
+        source,
+        path: 'packages/app/lib/src/a.dart',
+        packageRoot: 'packages/app',
+        packageName: 'app',
+      );
+
+      test('are the export directives, in source order', () {
+        final exports = parse().exports;
+        expect(exports.map((e) => e.uri), [
+          'package:app/b.dart',
+          '../d.dart',
+          'dart:io',
+        ]);
+        expect(exports.map((e) => e.kind), [
+          UriKind.package,
+          UriKind.relative,
+          UriKind.dart,
+        ]);
+        expect(exports.map((e) => e.path), [
+          'packages/app/lib/b.dart',
+          'packages/app/lib/d.dart',
+          null,
+        ]);
+        expect(exports.clear, throwsUnsupportedError);
+      });
+
+      test('are at the export keyword, with their URI as symbol', () {
+        final export = parse().exports.first;
+        expect(export.offset, source.indexOf('export'));
+        expect(export.symbol, 'package:app/b.dart');
+      });
+
+      test('have their names and if branches', () {
+        final [first, second, _] = parse().exports;
+        expect(first.shownNames, ['B']);
+        expect(first.hiddenNames, ['C']);
+        expect(first.conditionalUris, isEmpty);
+        expect(second.shownNames, isEmpty);
+        expect(second.conditionalUris, ['d_io.dart']);
+      });
+
+      test('keep the same objects on every read', () {
+        final file = parse();
+        expect(file.exports.first, same(file.exports.first));
+      });
+    });
+
+    group('parts', () {
+      const source =
+          'library;\n'
+          "import 'dart:async';\n"
+          "part 'a.g.dart';\n"
+          "part '../b.dart';\n";
+
+      test('are the part directives, in source order', () {
+        final parts = _parse(source, path: 'lib/src/a.dart').parts;
+        expect(parts.map((p) => p.uri), ['a.g.dart', '../b.dart']);
+        expect(parts.map((p) => p.kind), everyElement(UriKind.relative));
+        expect(parts.map((p) => p.path), ['lib/src/a.g.dart', 'lib/b.dart']);
+        expect(parts.clear, throwsUnsupportedError);
+      });
+
+      test('are at the part keyword, with their URI as symbol', () {
+        final part = _parse(source).parts.first;
+        expect(part.offset, source.indexOf('part'));
+        expect(part.symbol, 'a.g.dart');
+      });
+
+      test('keep the same objects on every read', () {
+        final file = _parse(source);
+        expect(file.parts.first, same(file.parts.first));
+      });
+
+      test('are directives', () {
+        final file = _parse(source);
+        expect(file.parts.first, isA<Directive>());
+        expect(file.imports.first, isA<Directive>());
+      });
+    });
+
+    group('partOf', () {
+      test('is null for a library', () {
+        expect(_parse("import 'a.dart';\n").partOf, isNull);
+      });
+
+      test('is the URI of the library', () {
+        expect(_parse("part of 'a.dart';\n").partOf, 'a.dart');
+      });
+
+      test('is the name of the library', () {
+        expect(_parse('part of my.library;\n').partOf, 'my.library');
+      });
+
+      test('is empty when the URI is not a plain string', () {
+        expect(
+          _parse(
+            r"part of '$a';"
+            '\n',
+          ).partOf,
+          isEmpty,
+        );
+      });
+
+      test('is empty when nothing follows part of', () {
+        expect(_parse('part of ;\n').partOf, isEmpty);
       });
     });
   });

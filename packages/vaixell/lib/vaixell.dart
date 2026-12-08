@@ -22,8 +22,10 @@ export 'src/model/model.dart'
         DartFile,
         DartPackage,
         Declaration,
+        Directive,
         Enclosed,
         EnumDeclaration,
+        Export,
         Expression,
         ExtensionDeclaration,
         ExtensionTypeDeclaration,
@@ -32,7 +34,6 @@ export 'src/model/model.dart'
         FunctionKind,
         FunctionMember,
         Import,
-        ImportKind,
         InstanceCreation,
         Member,
         Method,
@@ -44,6 +45,7 @@ export 'src/model/model.dart'
         OtherUse,
         Parameter,
         Parenthesized,
+        Part,
         ReceiverUse,
         Reference,
         Reportable,
@@ -53,6 +55,7 @@ export 'src/model/model.dart'
         TopLevelVariable,
         TypeAnnotation,
         TypeDeclaration,
+        UriKind,
         Use;
 export 'src/options/config_exception.dart' show ConfigException;
 export 'src/options/option_value.dart' show OptionValue;
@@ -65,6 +68,7 @@ export 'src/rules/recommended.dart' show Recommended;
 export 'src/rules/rule.dart'
     show
         ChecksDeclarations,
+        ChecksDirectives,
         ChecksExpressions,
         ChecksImports,
         ChecksMembers,
