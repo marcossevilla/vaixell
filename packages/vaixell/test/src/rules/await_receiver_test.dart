@@ -177,5 +177,18 @@ Future<void> f() async {
         equals('@a'),
       );
     });
+
+    test('names an awaited instance creation in the id', () {
+      const source = '''
+Future<void> f() async {
+  (await new Client()).close();
+  (await Client()).close();
+}
+''';
+      expect(
+        _tester.checkSource(rule, source).map((f) => f.symbol),
+        equals(['f@Client', 'f@Client']),
+      );
+    });
   });
 }

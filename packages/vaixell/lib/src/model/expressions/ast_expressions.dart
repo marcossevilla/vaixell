@@ -35,6 +35,19 @@ final class _AstInstanceCreation(
   String get name =>
       node.constructorName.name?.name ?? node.constructorName.type.name.lexeme;
 
+  /// The parser reads `a` in `const a.b()` as an import prefix, so it only
+  /// is one when the file has an import with that prefix.
+  @override
+  String get typeName {
+    final ast.ConstructorName(:type, :name) = node.constructorName;
+    return switch (type.importPrefix?.name.lexeme) {
+      final prefix?
+          when name == null && !file.importPrefixes.contains(prefix) =>
+        prefix,
+      _ => type.name.lexeme,
+    };
+  }
+
   @override
   List<Argument> get arguments => file.arguments(node.argumentList);
 }

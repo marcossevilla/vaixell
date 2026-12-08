@@ -45,6 +45,11 @@ final class _AstDartFile(
       if (directive is ast.ImportDirective) _AstImport(this, directive),
   ]);
 
+  /// The prefixes of the imports, as `p` in `import 'a.dart' as p;`.
+  late final Set<String> importPrefixes = {
+    for (final Import(:prefix) in imports) ?prefix,
+  };
+
   @override
   late final List<Export> exports = List.unmodifiable([
     for (final directive in result.unit.directives)
