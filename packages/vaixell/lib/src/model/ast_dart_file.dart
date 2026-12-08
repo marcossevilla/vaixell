@@ -79,6 +79,8 @@ final class _AstDartFile(
 
   late final Ignores ignores = _ignoresOf(result);
 
+  late final GeneratedHeader generatedHeader = _generatedHeaderOf(result);
+
   late final _AstCollector _collected = _AstCollector(this)
     ..visitCompilationUnit(result.unit);
 

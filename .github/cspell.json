@@ -22,6 +22,10 @@
     "analytica",
     "combinators",
     "marcossevilla",
+    "pbenum",
+    "pbgrpc",
+    "pbjson",
+    "pbserver",
     "pkgs",
     "vaixell",
     "worktree"

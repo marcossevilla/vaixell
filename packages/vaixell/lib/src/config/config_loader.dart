@@ -81,7 +81,12 @@ final class _ConfigFile(
     }
   }
 
-  static const List<String> _keys = ['include', 'rules', 'exclude'];
+  static const List<String> _keys = [
+    'include',
+    'rules',
+    'exclude',
+    'generated',
+  ];
   static const String _recommended = 'recommended';
 
   /// The directory of [path], which the `exclude` globs are relative to.
@@ -105,6 +110,7 @@ final class _ConfigFile(
     var recommended = true;
     var overrides = const <String, _RuleConfig>{};
     var exclude = const <Glob>[];
+    List<Glob>? generated;
     for (final MapEntry(:key, :value) in section.nodes.entries) {
       switch ((key as YamlNode).value) {
         case 'include':
@@ -112,7 +118,9 @@ final class _ConfigFile(
         case 'rules':
           overrides = _rules(rules, value);
         case 'exclude':
-          exclude = _exclude(value);
+          exclude = _globs(value, 'exclude');
+        case 'generated':
+          generated = _globs(value, 'generated');
         case final name:
           throw key.configError(
             'Unknown key `$name` under `vaixell`. '
@@ -128,6 +136,7 @@ final class _ConfigFile(
       recommended: recommended,
       overrides: overrides,
       exclude: exclude,
+      generated: generated,
     );
   }
 
@@ -140,6 +149,7 @@ final class _ConfigFile(
     bool recommended = true,
     Map<String, _RuleConfig> overrides = const {},
     List<Glob> exclude = const [],
+    List<Glob>? generated,
   }) => Config.configure(
     rules,
     severities: {
@@ -152,6 +162,7 @@ final class _ConfigFile(
     recommended: recommended,
     exclude: [...analyzerExclude, ...exclude],
     root: _root,
+    generated: generated,
   );
 
   /// Whether the `include` at [node] names the `recommended` preset, the
@@ -244,17 +255,19 @@ final class _ConfigFile(
     return severity;
   }
 
-  List<Glob> _exclude(YamlNode node) {
+  /// The globs in the list at [node], the value of [key]. An empty key has
+  /// none.
+  List<Glob> _globs(YamlNode node, String key) {
     if (node.value == null) return const [];
     if (node is! YamlList) {
-      throw node.configError('`exclude` must be a list of globs.', path: path);
+      throw node.configError('`$key` must be a list of globs.', path: path);
     }
     return [
       for (final item in node.nodes)
         switch (item.value) {
           final String pattern => _glob(item, pattern),
           _ => throw item.configError(
-            '`exclude` must be a list of globs.',
+            '`$key` must be a list of globs.',
             path: path,
           ),
         },
