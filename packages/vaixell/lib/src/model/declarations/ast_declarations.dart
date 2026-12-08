@@ -1,11 +1,23 @@
 part of '../model.dart';
 
-/// What every type declaration shares: a symbol, annotations and members.
-mixin _AstTypeDeclaration implements TypeDeclaration {
+/// The annotations of a declaration or a member.
+mixin _AstAnnotated {
   _AstDartFile get file;
 
   ast.AnnotatedNode get node;
 
+  /// The annotations, in source order.
+  late final List<Annotation> annotations = List.unmodifiable([
+    for (final annotation in node.metadata) _AstAnnotation(file, annotation),
+  ]);
+
+  /// The first annotation called [name], whatever its prefix.
+  Annotation? annotationNamed(String name) =>
+      annotations.where((annotation) => annotation.name == name).firstOrNull;
+}
+
+/// What every type declaration shares: a symbol, annotations and members.
+mixin _AstTypeDeclaration on _AstAnnotated implements TypeDeclaration {
   List<ast.ClassMember> get body;
 
   /// The header that holds a primary constructor, if any.
@@ -13,15 +25,6 @@ mixin _AstTypeDeclaration implements TypeDeclaration {
 
   @override
   late final String? symbol = file.symbolOf(this, null);
-
-  @override
-  late final List<Annotation> annotations = List.unmodifiable([
-    for (final annotation in node.metadata) _AstAnnotation(file, annotation),
-  ]);
-
-  @override
-  Annotation? annotationNamed(String name) =>
-      annotations.where((annotation) => annotation.name == name).firstOrNull;
 
   @override
   late final List<Member> members = List.unmodifiable([
@@ -51,7 +54,7 @@ mixin _AstTypeDeclaration implements TypeDeclaration {
 final class _AstClass(
   @override final _AstDartFile file,
   @override final ast.ClassDeclaration node,
-) with _AstTypeDeclaration implements ClassDeclaration {
+) with _AstAnnotated, _AstTypeDeclaration implements ClassDeclaration {
   @override
   String get name => node.namePart.typeName.lexeme;
 
@@ -68,7 +71,7 @@ final class _AstClass(
 final class _AstMixin(
   @override final _AstDartFile file,
   @override final ast.MixinDeclaration node,
-) with _AstTypeDeclaration implements MixinDeclaration {
+) with _AstAnnotated, _AstTypeDeclaration implements MixinDeclaration {
   @override
   String get name => node.name.lexeme;
 
@@ -82,7 +85,7 @@ final class _AstMixin(
 final class _AstEnum(
   @override final _AstDartFile file,
   @override final ast.EnumDeclaration node,
-) with _AstTypeDeclaration implements EnumDeclaration {
+) with _AstAnnotated, _AstTypeDeclaration implements EnumDeclaration {
   @override
   String get name => node.namePart.typeName.lexeme;
 
@@ -99,7 +102,7 @@ final class _AstEnum(
 final class _AstExtension(
   @override final _AstDartFile file,
   @override final ast.ExtensionDeclaration node,
-) with _AstTypeDeclaration implements ExtensionDeclaration {
+) with _AstAnnotated, _AstTypeDeclaration implements ExtensionDeclaration {
   @override
   String? get name => node.name?.lexeme;
 
@@ -117,7 +120,7 @@ final class _AstExtension(
 final class _AstExtensionType(
   @override final _AstDartFile file,
   @override final ast.ExtensionTypeDeclaration node,
-) with _AstTypeDeclaration implements ExtensionTypeDeclaration {
+) with _AstAnnotated, _AstTypeDeclaration implements ExtensionTypeDeclaration {
   @override
   String get name => node.namePart.typeName.lexeme;
 
@@ -132,9 +135,9 @@ final class _AstExtensionType(
 }
 
 final class _AstTopLevelFunction(
-  final _AstDartFile file,
-  final ast.FunctionDeclaration node,
-) implements TopLevelFunction {
+  @override final _AstDartFile file,
+  @override final ast.FunctionDeclaration node,
+) with _AstAnnotated implements TopLevelFunction {
   @override
   String get name => node.name.lexeme;
 

@@ -50,10 +50,10 @@ vaixell:
   ```yaml
   vaixell:
     rules:
-      static-method: warning # short form
-      some-rule: # long form
+      raw-json: warning # short form
+      static-method: # long form
         severity: error
-        some-option: [a, b]
+        allow: [of, maybeOf, route, show]
   ```
 
   Options are only valid for rules that take them; anything else is an

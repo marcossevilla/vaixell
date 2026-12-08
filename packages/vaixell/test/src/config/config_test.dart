@@ -46,9 +46,14 @@ void main() {
       final options = _MockOptionValue();
       final rules = RuleSet([...Recommended.rules, const _OptInRule()]);
 
+      setUp(() => when(options.asMap).thenReturn(const {}));
+
       test('enables the recommended rules by default', () {
         final config = Config.configure(rules, options: (_) => options);
-        expect(config.rules.map((r) => r.rule), Recommended.rules);
+        expect(
+          config.rules.map((r) => r.rule.id),
+          Recommended.rules.map((r) => r.id),
+        );
         expect(config.parseErrorSeverity, Severity.error);
       });
 
@@ -190,7 +195,10 @@ void main() {
 
     test('recommended enables every rule at its default severity', () {
       final config = Config.recommended(RuleSet(Recommended.rules));
-      expect(config.rules.map((r) => r.rule), Recommended.rules);
+      expect(
+        config.rules.map((r) => r.rule.id),
+        Recommended.rules.map((r) => r.id),
+      );
       expect(severitiesOf(config), {
         'parse-error': Severity.error,
         for (final rule in Recommended.rules) rule.id: rule.defaultSeverity,
