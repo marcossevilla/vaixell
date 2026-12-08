@@ -15,25 +15,20 @@ class const Engine() {
   /// Creates an engine.
   this;
 
-  /// The suffixes of files produced by code generators, which aren't
-  /// checked.
-  static const List<String> _generatedSuffixes = [
-    '.g.dart',
-    '.freezed.dart',
-    '.gr.dart',
-    '.gen.dart',
-    '.mocks.dart',
-    '.pb.dart',
-    '.pbenum.dart',
-    '.pbgrpc.dart',
-    '.pbjson.dart',
-    '.pbserver.dart',
-  ];
-
-  /// Reads files from [tree] and checks every Dart file under each of the
-  /// [packages]' `lib/` that isn't generated or excluded by its config, with
-  /// the rules enabled in that config. A file that doesn't parse only gets a
-  /// `parse-error`, which is always on.
+  /// Reads files from [tree] and checks every Dart file in the checked
+  /// directories of each of the [packages], `lib` by default, that isn't
+  /// generated or excluded by its config, with the rules enabled in that
+  /// config. A file that doesn't parse only gets a `parse-error`, which is
+  /// always on.
+  ///
+  /// Each rule checks the files its [RuleScope] covers. A rule whose scope
+  /// names files outside the checked directories has those read too, for
+  /// that rule only, unless they're directly in the package's directory, in
+  /// a hidden directory or `build`, or in a package nested in it.
+  ///
+  /// A file is generated when its config says so by its name, or when it
+  /// has a [GeneratedHeader]. Such a file gets no findings at all, not even
+  /// a `parse-error`.
   ///
   /// Then it runs the package rules enabled in each package's config once,
   /// on the package. Their findings can be in any file of the package.
@@ -56,18 +51,21 @@ class const Engine() {
     final byPath = SplayTreeMap<String, List<_Found>>();
     for (final package in packages) {
       final checked = <String, _Checked>{};
-      for (final path in await _dartFiles(tree, package)) {
+      final nested = _nested(package, packages);
+      for (final path in await _dartFiles(tree, package, nested)) {
         final file = _parse(package, path, await tree.read(path));
+        final generated = GeneratedHeader.of(file).isPresent;
         checked[path] = (
           parses: file.errors.isEmpty,
           ignores: Ignores.of(file),
+          generated: generated,
         );
-        byPath[path] = _check(package, file);
+        if (!generated) byPath[path] = _check(package, file);
       }
       for (final found in await _packageFindings(
         tree,
         package,
-        _nested(package, packages),
+        nested,
         checked,
       )) {
         (byPath[found.path] ??= []).add(found);
@@ -100,34 +98,95 @@ class const Engine() {
     ];
   }
 
-  Future<List<String>> _dartFiles(SourceTree tree, Package package) async {
-    return [
+  /// The sorted paths of the Dart files of [package] that at least one of
+  /// its rules checks, or that are in its checked directories, without
+  /// those that are generated or excluded. Files in the [nested] packages
+  /// aren't its own.
+  Future<List<String>> _dartFiles(
+    SourceTree tree,
+    Package package,
+    List<String> nested,
+  ) async {
+    final config = package.config;
+    final paths = SplayTreeSet<String>();
+    for (final directory in await _listed(tree, package)) {
       for (final path in await tree.listFiles(
-        p.posix.join(package.path, 'lib'),
-      ))
-        if (path.endsWith('.dart') && !_skips(package, path)) path,
-    ];
+        p.posix.join(package.path, directory),
+      )) {
+        if (!path.endsWith('.dart') || _skips(package, path)) continue;
+        if (nested.any((other) => p.posix.isWithin(other, path))) continue;
+        final packagePath = _packagePath(package, path);
+        final inDirectories = config.inDirectories(packagePath);
+        if (inDirectories ||
+            config.rules.any(
+              (rule) => rule.scope.covers(packagePath, inDirectories: false),
+            )) {
+          paths.add(path);
+        }
+      }
+    }
+    return paths.toList();
   }
 
-  /// Whether [path] is generated or excluded by the config of [package].
+  /// The directories of [package] to list, relative to it: its checked
+  /// directories, and when a rule's `files` reach outside them, the
+  /// top-level directories those globs can match.
+  Future<Set<String>> _listed(SourceTree tree, Package package) async {
+    final config = package.config;
+    final globs = [
+      for (final ConfiguredRule(:scope) in config.rules) ...?scope.files,
+    ];
+    if (globs.isEmpty) return {...config.directories};
+    final topLevel = [
+      for (final path in await tree.listDirectories(package.path))
+        if (p.posix.basename(path) case final name
+            when !name.startsWith('.') && name != 'build')
+          name,
+    ];
+    return {
+      ...config.directories,
+      for (final glob in globs)
+        ...switch (p.posix.split(glob.pattern)) {
+          [final first, _, ...] when _isLiteral(first) => [first],
+          [final only] when !only.contains('**') => const <String>[],
+          _ => topLevel,
+        },
+    };
+  }
+
+  /// The characters that make part of a glob match more than itself.
+  static final RegExp _globSyntax = RegExp(r'[*?\[\]{}\\]');
+
+  /// Whether [segment], one part of a glob's path, only matches itself.
+  bool _isLiteral(String segment) => !_globSyntax.hasMatch(segment);
+
+  /// [path], which is in [package], relative to it.
+  String _packagePath(Package package, String path) =>
+      package.path.isEmpty ? path : path.substring(package.path.length + 1);
+
+  /// Whether [path] is generated, going by its name, or excluded by the
+  /// config of [package].
   bool _skips(Package package, String path) =>
-      _generatedSuffixes.any(path.endsWith) || package.config.excludes(path);
+      package.config.isGenerated(path) || package.config.excludes(path);
 
   List<_Found> _check(Package package, DartFile file) {
     return switch (file.errors) {
-      [] => _findings(file, package.config.rules),
+      [] => _findings(file, package.config),
       final errors => [_parseError(package, file, errors)],
     };
   }
 
-  /// The findings of [rules] in [file], without those an ignore comment
-  /// turns off, so they don't take part in numbering ids. A rule turned off
-  /// in the whole file doesn't run.
-  List<_Found> _findings(DartFile file, List<ConfiguredRule> rules) {
+  /// The findings in [file] of the rules of [config] whose scope covers
+  /// it, without those an ignore comment turns off, so they don't take part
+  /// in numbering ids. A rule turned off in the whole file doesn't run.
+  List<_Found> _findings(DartFile file, Config config) {
     final ignores = Ignores.of(file);
+    final inDirectories = config.inDirectories(file.packagePath);
     return [
-      for (final ConfiguredRule(:rule, :severity) in rules)
-        if (!ignores.turnsOffFile(rule.id) && rule.shouldCheck(file))
+      for (final ConfiguredRule(:rule, :severity, :scope) in config.rules)
+        if (scope.covers(file.packagePath, inDirectories: inDirectories) &&
+            !ignores.turnsOffFile(rule.id) &&
+            rule.shouldCheck(file))
           for (final finding in rule.check(file))
             if (!ignores.turnsOff(rule.id, line: file.lineAt(finding.offset)))
               _Found.at(rule.id, severity, file, finding, docs: _docsOf(rule)),
@@ -135,7 +194,8 @@ class const Engine() {
   }
 
   /// The findings of the package rules of [package], in the order of the
-  /// rules, without those in generated or excluded files, in files that
+  /// rules, without those outside the rule's scope, in generated or
+  /// excluded files, in files that
   /// [tree] lacks, in [checked] files that don't parse, or that an ignore
   /// comment turns off. [checked] holds what the engine keeps of the files
   /// the rules checked, by path, and [nested] the paths of the packages
@@ -149,11 +209,17 @@ class const Engine() {
     final dartPackage = DartPackage(path: package.path, name: package.name);
     final files = _Reported(tree, package, checked);
     final found = <_Found>[];
-    for (final ConfiguredPackageRule(:rule, :severity)
+    for (final ConfiguredPackageRule(:rule, :severity, :scope)
         in package.config.packageRules) {
       for (final finding in rule.checkPaths(dartPackage)) {
         _checkNested(rule, finding.path, nested);
-        if (await _keeps(files, rule.id, finding)) {
+        // A package rule reports in any file, so without `files` they all
+        // count as being in the checked directories.
+        final covered = scope.covers(
+          _packagePath(package, finding.path),
+          inDirectories: true,
+        );
+        if (covered && await _keeps(files, rule.id, finding)) {
           found.add(_Found.ofPackage(rule.id, severity, finding));
         }
       }
@@ -174,8 +240,8 @@ class const Engine() {
     if (_skips(files.package, path)) return false;
     if (!await files.exists(path)) return false;
     if (!path.endsWith('.dart')) return true;
-    if (!files.parses(path)) return false;
-    final ignores = await files.ignores(path);
+    final (:parses, :ignores, :generated) = await files.read(path);
+    if (generated || !parses) return false;
     return !ignores.turnsOff(rule, line: finding.line);
   }
 
@@ -224,10 +290,10 @@ class const Engine() {
   }
 }
 
-/// What the engine keeps of a Dart file the rules checked: whether it
-/// parses and its ignore comments, not the file, so a run holds one syntax
-/// tree at a time.
-typedef _Checked = ({bool parses, Ignores ignores});
+/// What the engine keeps of a Dart file it read: whether it parses, its
+/// ignore comments and whether its header says it's generated, not the
+/// file, so a run holds one syntax tree at a time.
+typedef _Checked = ({bool parses, Ignores ignores, bool generated});
 
 /// The Dart file at [path] of [package] with [content].
 DartFile _parse(Package package, String path, String content) {
@@ -253,8 +319,9 @@ final class _Reported(
   /// Whether [tree] has each file the rules didn't check, by path.
   final Map<String, bool> _exists = {};
 
-  /// The ignore comments of the Dart files the rules didn't check, by path.
-  final Map<String, Ignores> _unchecked = {};
+  /// What the engine keeps of the Dart files the rules didn't check, by
+  /// path.
+  final Map<String, _Checked> _unchecked = {};
 
   /// Whether the file at [path] exists. A file the rules checked does.
   Future<bool> exists(String path) async {
@@ -262,16 +329,17 @@ final class _Reported(
     return _exists[path] ??= await tree.exists(path);
   }
 
-  /// Whether the Dart file at [path] parses, which the engine only knows of
-  /// a file the rules checked. Any other counts as parsing.
-  bool parses(String path) => checked[path]?.parses ?? true;
-
-  /// The ignore comments of the Dart file at [path].
-  Future<Ignores> ignores(String path) async {
-    final known = checked[path]?.ignores ?? _unchecked[path];
+  /// What the engine keeps of the Dart file at [path]. Whether it parses is
+  /// only known of a file the rules checked: any other counts as parsing.
+  Future<_Checked> read(String path) async {
+    final known = checked[path] ?? _unchecked[path];
     if (known != null) return known;
     final file = _parse(package, path, await tree.read(path));
-    return _unchecked[path] = Ignores.of(file);
+    return _unchecked[path] = (
+      parses: true,
+      ignores: Ignores.of(file),
+      generated: GeneratedHeader.of(file).isPresent,
+    );
   }
 }
 

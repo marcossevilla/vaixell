@@ -35,7 +35,11 @@ final class const RuleTester() {
   /// were the file at [path] of [package]. Paths are relative to the
   /// repository root, the form vaixell reports.
   ///
-  /// Throws an [ArgumentError] when [path] isn't under the `lib/` of
+  /// [path] can be in any directory of [package], such as `lib/`, `test/`
+  /// or `routes/`: which files a rule checks is config's to say, so the
+  /// tester runs [rule] on the file wherever it is.
+  ///
+  /// Throws an [ArgumentError] when [path] isn't a normalized path in
   /// [package], and a [FormatException] that names each syntax error with
   /// its line and column when [source] doesn't parse.
   List<Finding> checkSource(
@@ -44,9 +48,13 @@ final class const RuleTester() {
     String path = 'lib/a.dart',
     TestPackage package = const TestPackage(path: ''),
   }) {
-    final lib = p.posix.join(package.path, 'lib');
-    if (!p.posix.isWithin(lib, path)) {
-      throw ArgumentError.value(path, 'path', 'Must be under `$lib/`');
+    final root = package.path.isEmpty ? '.' : package.path;
+    if (!p.posix.isWithin(root, path) || p.posix.normalize(path) != path) {
+      throw ArgumentError.value(
+        path,
+        'path',
+        'Must be a normalized path in the package at `${package.path}`',
+      );
     }
     final file = DartFile.parse(
       path: path,
@@ -110,7 +118,8 @@ final class const RuleTester() {
 
   /// The rule [factory] builds from the options in the YAML file at
   /// [fixture]: the rule's entry in config, without `severity`. An empty
-  /// file means the rule is enabled without options.
+  /// file means the rule is enabled without options. As in config, the
+  /// factory doesn't get `files` and `exclude`, which vaixell reads.
   ///
   /// Throws a [ConfigException] with [fixture]'s path, line and column when
   /// the options aren't valid.
@@ -130,7 +139,12 @@ final class const RuleTester() {
     final node = File(fixture).readAsStringSync().parseYaml(path: fixture);
     return node.value == null
         ? YamlOptionValue.empty(name: id, path: fixture)
-        : YamlOptionValue.of(node, name: id, path: fixture);
+        : YamlOptionValue.of(
+            node,
+            name: id,
+            path: fixture,
+            without: const {'files', 'exclude'},
+          );
   }
 
   FormatException _syntaxErrors(DartFile file) {

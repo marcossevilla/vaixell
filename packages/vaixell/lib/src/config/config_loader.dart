@@ -32,9 +32,13 @@ class const ConfigLoader(
   ///
   /// Throws a [ConfigException] when the file isn't valid YAML or the
   /// `vaixell:` section is invalid.
-  Future<Config?> loadIfPresent({String path = defaultPath}) async {
+  Future<Config?> loadIfPresent({String path = defaultPath}) async =>
+      (await _file(path))?.config(rules);
+
+  /// The config file at [path] in [tree], or `null` when there's none.
+  Future<_ConfigFile?> _file(String path) async {
     if (!await tree.exists(path)) return null;
-    return _ConfigFile.parse(path, await tree.read(path)).config(rules);
+    return _ConfigFile.parse(path, await tree.read(path));
   }
 }
 
@@ -81,7 +85,13 @@ final class _ConfigFile(
     }
   }
 
-  static const List<String> _keys = ['include', 'rules', 'exclude'];
+  static const List<String> _keys = [
+    'include',
+    'rules',
+    'exclude',
+    'generated',
+    'directories',
+  ];
   static const String _recommended = 'recommended';
 
   /// The directory of [path], which the `exclude` globs are relative to.
@@ -105,6 +115,8 @@ final class _ConfigFile(
     var recommended = true;
     var overrides = const <String, _RuleConfig>{};
     var exclude = const <Glob>[];
+    List<Glob>? generated;
+    var directories = Config.defaultDirectories;
     for (final MapEntry(:key, :value) in section.nodes.entries) {
       switch ((key as YamlNode).value) {
         case 'include':
@@ -112,7 +124,11 @@ final class _ConfigFile(
         case 'rules':
           overrides = _rules(rules, value);
         case 'exclude':
-          exclude = _exclude(value);
+          exclude = _globs(value, 'exclude');
+        case 'generated':
+          generated = _globs(value, 'generated');
+        case 'directories':
+          directories = _directories(value);
         case final name:
           throw key.configError(
             'Unknown key `$name` under `vaixell`. '
@@ -128,6 +144,8 @@ final class _ConfigFile(
       recommended: recommended,
       overrides: overrides,
       exclude: exclude,
+      generated: generated,
+      directories: directories,
     );
   }
 
@@ -140,11 +158,17 @@ final class _ConfigFile(
     bool recommended = true,
     Map<String, _RuleConfig> overrides = const {},
     List<Glob> exclude = const [],
+    List<Glob>? generated,
+    List<String> directories = Config.defaultDirectories,
   }) => Config.configure(
     rules,
     severities: {
       for (final MapEntry(key: id, value: override) in overrides.entries)
         id: override.severityFor(rules[id]),
+    },
+    scopes: {
+      for (final MapEntry(key: id, value: override) in overrides.entries)
+        id: ?override.scope,
     },
     options: (id) =>
         overrides[id]?.options(path) ??
@@ -152,6 +176,8 @@ final class _ConfigFile(
     recommended: recommended,
     exclude: [...analyzerExclude, ...exclude],
     root: _root,
+    generated: generated,
+    directories: directories,
   );
 
   /// Whether the `include` at [node] names the `recommended` preset, the
@@ -207,7 +233,8 @@ final class _ConfigFile(
   };
 
   /// The config of the rule at [key]: `id: severity`, or
-  /// `id: {severity: …, <options>}` when it [takesOptions].
+  /// `id: {severity: …, files: […], exclude: […], <options>}`, with
+  /// options only when it [takesOptions].
   _RuleConfig _rule(
     YamlNode key,
     YamlNode value, {
@@ -215,18 +242,78 @@ final class _ConfigFile(
   }) {
     final id = key.value as String;
     if (value is! YamlMap) {
-      return _RuleConfig(key, _severityName(value, id), null);
+      return _RuleConfig(key, _severityName(value, id), null, null);
     }
+    final scoped = id != Config.parseErrorId;
     for (final option in value.nodes.keys.cast<YamlNode>()) {
-      if (option.value != 'severity' && !takesOptions) {
+      final reserved =
+          option.value == _RuleConfig.severityKey ||
+          (scoped && _RuleConfig.scopeKeys.contains(option.value));
+      if (!reserved && !takesOptions) {
         throw option.configError('`$id` takes no options.', path: path);
       }
     }
-    return _RuleConfig(key, switch (value.nodes['severity']) {
-      final severity? => _severityName(severity, id),
-      null => null,
-    }, value);
+    return _RuleConfig(
+      key,
+      switch (value.nodes[_RuleConfig.severityKey]) {
+        final severity? => _severityName(severity, id),
+        null => null,
+      },
+      value,
+      scoped ? _scope(value) : null,
+    );
   }
+
+  /// The files that the long form at [entry] limits its rule to, or `null`
+  /// when it has neither `files` nor `exclude`.
+  RuleScope? _scope(YamlMap entry) {
+    final files = entry.nodes[_RuleConfig.filesKey];
+    final exclude = entry.nodes[_RuleConfig.excludeKey];
+    if (files == null && exclude == null) return null;
+    return RuleScope(
+      files: files == null ? null : _globs(files, _RuleConfig.filesKey),
+      exclude: exclude == null
+          ? const []
+          : _globs(exclude, _RuleConfig.excludeKey),
+    );
+  }
+
+  /// The directories in the list at [node], the value of `directories`.
+  /// An empty key keeps the default.
+  List<String> _directories(YamlNode node) {
+    if (node.value == null) return Config.defaultDirectories;
+    if (node is! YamlList) {
+      throw node.configError(
+        '`directories` must be a list of directories.',
+        path: path,
+      );
+    }
+    return [
+      for (final item in node.nodes)
+        switch (item.value) {
+          final String directory when _isDirectory(directory) => directory,
+          final String directory => throw item.configError(
+            'Invalid directory `$directory`: write it relative to the '
+            'package, as in `lib` or `lib/src`.',
+            path: path,
+          ),
+          _ => throw item.configError(
+            '`directories` must be a list of directories.',
+            path: path,
+          ),
+        },
+    ];
+  }
+
+  /// Whether [directory] is a normalized path into a package, such as
+  /// `lib` or `lib/src`, and not the package itself or a path out of it.
+  bool _isDirectory(String directory) =>
+      directory.isNotEmpty &&
+      directory != '.' &&
+      p.posix.isRelative(directory) &&
+      p.posix.normalize(directory) == directory &&
+      directory != '..' &&
+      !directory.startsWith('../');
 
   /// The severity name in [node], for the rule [id].
   String _severityName(YamlNode node, String id) {
@@ -244,17 +331,19 @@ final class _ConfigFile(
     return severity;
   }
 
-  List<Glob> _exclude(YamlNode node) {
+  /// The globs in the list at [node], the value of [key]. An empty key has
+  /// none.
+  List<Glob> _globs(YamlNode node, String key) {
     if (node.value == null) return const [];
     if (node is! YamlList) {
-      throw node.configError('`exclude` must be a list of globs.', path: path);
+      throw node.configError('`$key` must be a list of globs.', path: path);
     }
     return [
       for (final item in node.nodes)
         switch (item.value) {
           final String pattern => _glob(item, pattern),
           _ => throw item.configError(
-            '`exclude` must be a list of globs.',
+            '`$key` must be a list of globs.',
             path: path,
           ),
         },
@@ -283,6 +372,9 @@ class const _RuleConfig(
 
   /// The long form's map, or `null` for the short form.
   final YamlMap? entry,
+
+  /// The files the long form limits the rule to, or `null` when it doesn't.
+  final RuleScope? scope,
 ) {
   static const Map<String, Severity?> severities = {
     'off': null,
@@ -290,6 +382,14 @@ class const _RuleConfig(
     'warning': Severity.warning,
     'error': Severity.error,
   };
+
+  static const String severityKey = 'severity';
+  static const String filesKey = 'files';
+  static const String excludeKey = 'exclude';
+
+  /// The keys of the long form that say which files a rule checks. The
+  /// engine reads them, so a rule never gets them among its options.
+  static const Set<String> scopeKeys = {filesKey, excludeKey};
 
   /// The severity, the default of [rule] when config leaves it out, or
   /// `null` when it's off. `parse-error` has no [rule], and is an error by
@@ -299,14 +399,15 @@ class const _RuleConfig(
     final name => severities[name],
   };
 
-  /// The rule's options from the file at [path], without `severity`: the
-  /// long form's map, or none at its key for the short form.
+  /// The rule's options from the file at [path], without `severity`,
+  /// `files` and `exclude`: the long form's map, or none at its key for the
+  /// short form.
   OptionValue options(String path) => switch (entry) {
     final entry? => YamlOptionValue.of(
       entry,
       name: key.value as String,
       path: path,
-      without: const {'severity'},
+      without: const {severityKey, ...scopeKeys},
     ),
     null => YamlOptionValue.empty(
       name: key.value as String,
@@ -319,7 +420,9 @@ class const _RuleConfig(
 /// Finds the config for each package: the nearest `analysis_options.yaml`
 /// with a `vaixell:` key, from the package directory up to the root.
 ///
-/// Configs are never merged.
+/// Configs are never merged. The `analyzer: exclude:` globs of the package's
+/// own `analysis_options.yaml` always apply, though, with or without a
+/// `vaixell:` key, since the analyzer skips those files too.
 class const ConfigResolver(
   /// The loader that reads the config files.
   final ConfigLoader loader,
@@ -330,11 +433,13 @@ class const ConfigResolver(
   /// Returns the config for each package directory in [packages], relative
   /// to the root, keyed by directory: the nearest one, or the
   /// [Config.recommended] one for the loader's rules when no file up to the
-  /// root has a `vaixell:` key. Each file is read at most once per call.
+  /// root has a `vaixell:` key. When it doesn't come from the package's own
+  /// file, it also excludes the globs under `analyzer: exclude:` in that
+  /// file, relative to the package. Each file is read at most once per call.
   ///
   /// Throws a [ConfigException] for the first invalid file on the way.
   Future<Map<String, Config>> forPackages(Iterable<String> packages) async {
-    final cache = <String, Future<Config?>>{};
+    final cache = <String, Future<_Loaded?>>{};
     return {
       for (final package in packages)
         package: await _forPackage(package, cache),
@@ -343,16 +448,44 @@ class const ConfigResolver(
 
   Future<Config> _forPackage(
     String package,
-    Map<String, Future<Config?>> cache,
+    Map<String, Future<_Loaded?>> cache,
   ) async {
+    var packageExclude = const <Glob>[];
     for (var dir = package; ; dir = p.posix.dirname(dir).asTreePath) {
       final path = p.posix.join(dir, ConfigLoader.defaultPath);
-      final config = await cache.putIfAbsent(
-        path,
-        () => loader.loadIfPresent(path: path),
-      );
-      if (config != null) return config;
-      if (dir.isEmpty) return Config.recommended(loader.rules);
+      final loaded = await cache.putIfAbsent(path, () => _load(path));
+      if (loaded?.config case final config?) {
+        return _excluding(config, package, packageExclude);
+      }
+      if (dir == package) packageExclude = loaded?.analyzerExclude ?? const [];
+      if (dir.isEmpty) {
+        return _excluding(
+          Config.recommended(loader.rules),
+          package,
+          packageExclude,
+        );
+      }
     }
   }
+
+  /// What the file at [path] sets, or `null` when there's no file.
+  Future<_Loaded?> _load(String path) async =>
+      switch (await loader._file(path)) {
+        null => null,
+        final file => (
+          config: file.config(loader.rules),
+          analyzerExclude: file.analyzerExclude,
+        ),
+      };
+
+  /// The [config] that also skips the files of [package] that match its
+  /// [packageExclude] globs, or the [config] itself when there are none.
+  Config _excluding(Config config, String package, List<Glob> packageExclude) =>
+      packageExclude.isEmpty
+      ? config
+      : config.forPackage(package, packageExclude);
 }
+
+/// What one config file sets: its [Config], or `null` without a `vaixell:`
+/// key, and the globs of its `analyzer: exclude:`.
+typedef _Loaded = ({Config? config, List<Glob> analyzerExclude});

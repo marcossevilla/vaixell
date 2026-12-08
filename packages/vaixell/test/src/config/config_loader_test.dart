@@ -140,6 +140,158 @@ void main() {
         });
       }
 
+      group('generated', () {
+        test('uses the default suffixes without the key', () async {
+          final config = await _load('vaixell:\n');
+          expect(config.generated, isNull);
+          expect(config.isGenerated('lib/a.g.dart'), isTrue);
+          expect(config.isGenerated('lib/a.dart'), isFalse);
+        });
+
+        test('replaces the default suffixes with its globs', () async {
+          final config = await _load(
+            'vaixell:\n'
+            '  generated:\n'
+            '    - "**/*.g.dart"\n'
+            '    - lib/src/database/migrations.dart\n',
+          );
+          expect(config.isGenerated('lib/src/a.g.dart'), isTrue);
+          expect(
+            config.isGenerated('lib/src/database/migrations.dart'),
+            isTrue,
+          );
+          expect(config.isGenerated('lib/a.freezed.dart'), isFalse);
+          expect(config.isGenerated('lib/a.dart'), isFalse);
+          expect(config.generated!.clear, throwsUnsupportedError);
+        });
+
+        test('counts no file as generated with an empty key', () async {
+          for (final yaml in [
+            'vaixell:\n  generated:\n',
+            'vaixell:\n  generated: []\n',
+          ]) {
+            final config = await _load(yaml);
+            expect(config.generated, isEmpty, reason: yaml);
+            expect(config.isGenerated('lib/a.g.dart'), isFalse, reason: yaml);
+          }
+        });
+
+        test('is relative to the config file', () async {
+          final config = (await ConfigLoader(
+            MemorySourceTree({
+              'pkg/analysis_options.yaml':
+                  'vaixell:\n  generated: [lib/gen/**]\n',
+            }),
+            RuleSet(Recommended.rules),
+          ).loadIfPresent(path: 'pkg/analysis_options.yaml'))!;
+          expect(config.isGenerated('pkg/lib/gen/a.dart'), isTrue);
+          expect(config.isGenerated('lib/gen/a.dart'), isFalse);
+          expect(config.isGenerated('pkg2/lib/gen/a.dart'), isFalse);
+        });
+      });
+
+      group('directories', () {
+        test('are lib without the key', () async {
+          for (final yaml in ['vaixell:\n', 'vaixell:\n  directories:\n']) {
+            final config = await _load(yaml);
+            expect(config.directories, equals(['lib']), reason: yaml);
+          }
+        });
+
+        test('are the ones the key lists', () async {
+          final config = await _load(
+            'vaixell:\n  directories: [lib, bin, routes, tool/src]\n',
+          );
+          expect(config.directories, ['lib', 'bin', 'routes', 'tool/src']);
+          expect(config.inDirectories('routes/index.dart'), isTrue);
+          expect(config.inDirectories('tool/src/a.dart'), isTrue);
+          expect(config.inDirectories('tool/a.dart'), isFalse);
+          expect(config.inDirectories('test/a_test.dart'), isFalse);
+          expect(config.directories.clear, throwsUnsupportedError);
+        });
+
+        test('can be empty', () async {
+          final config = await _load('vaixell:\n  directories: []\n');
+          expect(config.directories, isEmpty);
+          expect(config.inDirectories('lib/a.dart'), isFalse);
+        });
+      });
+
+      group('files and exclude of a rule', () {
+        RuleScope scopeOf(Config config, String id) =>
+            config.rules.singleWhere((r) => r.rule.id == id).scope;
+
+        test('are every file in the directories without the keys', () async {
+          final config = await _load(
+            'vaixell:\n  rules:\n    raw-json: warning\n'
+            '    static-method: {severity: error}\n',
+          );
+          for (final ConfiguredRule(:scope) in config.rules) {
+            expect(scope.files, isNull);
+            expect(scope.exclude, isEmpty);
+          }
+        });
+
+        test('limit a rule that takes no options', () async {
+          final config = await _load(
+            'vaixell:\n'
+            '  rules:\n'
+            '    raw-json:\n'
+            '      exclude: [lib/src/http/**, lib/src/auth/token.dart]\n'
+            '    top-level-function:\n'
+            '      severity: warning\n'
+            '      files: [lib/history/**]\n'
+            '      exclude: ["lib/main_*.dart"]\n',
+          );
+          final rawJson = scopeOf(config, 'raw-json');
+          expect(rawJson.files, isNull);
+          expect(
+            rawJson.covers('lib/src/http/client.dart', inDirectories: true),
+            isFalse,
+          );
+          expect(
+            rawJson.covers('lib/src/auth/token.dart', inDirectories: true),
+            isFalse,
+          );
+          expect(rawJson.covers('lib/a.dart', inDirectories: true), isTrue);
+          expect(rawJson.covers('test/a.dart', inDirectories: false), isFalse);
+
+          final function = scopeOf(config, 'top-level-function');
+          expect(severitiesOf(config)['top-level-function'], Severity.warning);
+          expect(
+            function.covers('lib/history/a.dart', inDirectories: true),
+            isTrue,
+          );
+          expect(function.covers('lib/a.dart', inDirectories: true), isFalse);
+          expect(severitiesOf(config)['raw-json'], Severity.error);
+        });
+
+        test('keep the default severity without one', () async {
+          final config = await _load(
+            'vaixell:\n  rules:\n    await-receiver:\n      files: [test/**]\n',
+          );
+          expect(severitiesOf(config)['await-receiver'], Severity.warning);
+          expect(
+            scopeOf(
+              config,
+              'await-receiver',
+            ).covers('test/a_test.dart', inDirectories: false),
+            isTrue,
+          );
+        });
+
+        test('are empty with an empty key', () async {
+          final config = await _load(
+            'vaixell:\n  rules:\n    raw-json:\n'
+            '      files:\n      exclude:\n',
+          );
+          final scope = scopeOf(config, 'raw-json');
+          expect(scope.files, isEmpty);
+          expect(scope.exclude, isEmpty);
+          expect(scope.covers('lib/a.dart', inDirectories: true), isFalse);
+        });
+      });
+
       test('reads exclude globs', () async {
         final config = await _load(
           'vaixell:\n  exclude:\n    - lib/legacy/**\n    - "**/*.mapper.dart"\n',
@@ -280,7 +432,8 @@ void main() {
         'an unknown key': (
           'vaixell:\n  rule: {}\n',
           'analysis_options.yaml:2:3: Unknown key `rule` under `vaixell`. '
-              'Expected one of: include, rules, exclude.',
+              'Expected one of: include, rules, exclude, generated, '
+              'directories.',
         ),
         'an unknown preset': (
           'vaixell:\n  include: strict\n',
@@ -348,6 +501,51 @@ void main() {
           'vaixell:\n  exclude: [1]\n',
           'analysis_options.yaml:2:13: `exclude` must be a list of globs.',
         ),
+        'non-list generated': (
+          'vaixell:\n  generated: "*.g.dart"\n',
+          'analysis_options.yaml:2:14: `generated` must be a list of globs.',
+        ),
+        'a non-string generated item': (
+          'vaixell:\n  generated:\n    - 1\n',
+          'analysis_options.yaml:3:7: `generated` must be a list of globs.',
+        ),
+        'an invalid generated glob': (
+          'vaixell:\n  generated: ["lib/[a"]\n',
+          'analysis_options.yaml:2:15: Invalid glob `lib/[a`: ',
+        ),
+        'non-list directories': (
+          'vaixell:\n  directories: lib\n',
+          'analysis_options.yaml:2:16: `directories` must be a list of '
+              'directories.',
+        ),
+        'a non-string directory': (
+          'vaixell:\n  directories: [lib, 1]\n',
+          'analysis_options.yaml:2:22: `directories` must be a list of '
+              'directories.',
+        ),
+        for (final directory in ['..', '../lib', '.', '/lib', 'lib/', '""'])
+          'the directory $directory': (
+            'vaixell:\n  directories: [$directory]\n',
+            'analysis_options.yaml:2:17: Invalid directory '
+                '`${directory == '""' ? '' : directory}`: write it relative '
+                'to the package, as in `lib` or `lib/src`.',
+          ),
+        'non-list files of a rule': (
+          'vaixell:\n  rules:\n    raw-json:\n      files: lib/**\n',
+          'analysis_options.yaml:4:14: `files` must be a list of globs.',
+        ),
+        'a non-string exclude of a rule': (
+          'vaixell:\n  rules:\n    raw-json:\n      exclude: [1]\n',
+          'analysis_options.yaml:4:17: `exclude` must be a list of globs.',
+        ),
+        'an invalid glob in the files of a rule': (
+          'vaixell:\n  rules:\n    raw-json:\n      files: ["lib/[a"]\n',
+          'analysis_options.yaml:4:15: Invalid glob `lib/[a`: ',
+        ),
+        'files for parse-error': (
+          'vaixell:\n  rules:\n    parse-error: {files: [lib/**]}\n',
+          'analysis_options.yaml:3:19: `parse-error` takes no options.',
+        ),
         'an invalid glob': (
           'vaixell:\n  exclude: ["lib/[a"]\n',
           'analysis_options.yaml:2:13: Invalid glob `lib/[a`: ',
@@ -408,6 +606,43 @@ void main() {
             ),
           ),
         );
+      });
+
+      test('a factory never gets files and exclude', () async {
+        late Map<String, OptionValue> given;
+        final factory = RuleFactory('named', (options) {
+          options.allowOnly({'names'});
+          given = options.asMap();
+          return const _NamedRule([]);
+        });
+        final config = await load(
+          'vaixell:\n'
+          '  rules:\n'
+          '    named:\n'
+          '      severity: info\n'
+          '      files: [test/**]\n'
+          '      exclude: [test/helpers/**]\n'
+          '      names: [a]\n',
+          [factory],
+        );
+        expect(given.keys, ['names']);
+        final ConfiguredRule(:scope, :severity) = config.rules.single;
+        expect(severity, Severity.info);
+        expect(scope.covers('test/a.dart', inDirectories: false), isTrue);
+        expect(
+          scope.covers('test/helpers/a.dart', inDirectories: false),
+          isFalse,
+        );
+      });
+
+      test('a package rule is limited with files and exclude', () async {
+        final config = await load(
+          'vaixell:\n  rules:\n    package:\n      exclude: [pubspec.yaml]\n',
+          [const _PackageRule([])],
+        );
+        final scope = config.packageRules.single.scope;
+        expect(scope.covers('pubspec.yaml', inDirectories: true), isFalse);
+        expect(scope.covers('README.md', inDirectories: true), isTrue);
       });
 
       test('a factory builds its rule from the long form, once', () async {
@@ -676,6 +911,115 @@ void main() {
         severitiesOf(config)['top-level-function'],
         equals(Severity.warning),
       );
+    });
+
+    group("a package's analyzer exclude", () {
+      const generated = 'analyzer:\n  exclude: [lib/l10n/gen/*]\n';
+
+      Future<Config> configFor(
+        Map<String, String> files,
+        String package,
+      ) async => (await _resolver(files).forPackages([package]))[package]!;
+
+      test('applies without a vaixell key, under the root config', () async {
+        final files = {
+          'analysis_options.yaml': warning,
+          'packages/a/analysis_options.yaml': generated,
+        };
+        final config = await configFor(files, 'packages/a');
+        expect(
+          severitiesOf(config)['top-level-function'],
+          equals(Severity.warning),
+        );
+        expect(
+          config.excludes('packages/a/lib/l10n/gen/app_localizations.dart'),
+          isTrue,
+        );
+        expect(config.excludes('packages/a/lib/l10n/l10n.dart'), isFalse);
+        expect(
+          config.excludes('packages/b/lib/l10n/gen/app_localizations.dart'),
+          isFalse,
+        );
+      });
+
+      test('adds to the excludes of the config that applies', () async {
+        final files = {
+          'analysis_options.yaml':
+              'analyzer:\n  exclude: ["**/*.pb.dart"]\n'
+              'vaixell:\n  exclude: ["**/legacy/**"]\n',
+          'packages/a/analysis_options.yaml': generated,
+        };
+        final config = await configFor(files, 'packages/a');
+        expect(config.excludes('packages/a/lib/l10n/gen/a.dart'), isTrue);
+        expect(config.excludes('packages/a/lib/legacy/a.dart'), isTrue);
+        expect(config.excludes('packages/a/lib/a.pb.dart'), isTrue);
+      });
+
+      test('applies to that package only', () async {
+        final files = {
+          'analysis_options.yaml': warning,
+          'packages/a/analysis_options.yaml': generated,
+        };
+        final configs = await _resolver(files)
+            .forPackages(['packages/a', 'packages/b', '']);
+        expect(configs['packages/b']!.packageExclude, isEmpty);
+        expect(configs['']!.packageExclude, isEmpty);
+        expect(configs['']!.excludes('lib/l10n/gen/a.dart'), isFalse);
+      });
+
+      test('applies with the recommended config', () async {
+        final files = {'packages/a/analysis_options.yaml': generated};
+        final config = await configFor(files, 'packages/a');
+        expect(severitiesOf(config), equals(_recommended));
+        expect(config.excludes('packages/a/lib/l10n/gen/a.dart'), isTrue);
+      });
+
+      test('applies to the root package without a vaixell key', () async {
+        final config = await configFor({
+          'analysis_options.yaml': generated,
+        }, '');
+        expect(config.excludes('lib/l10n/gen/a.dart'), isTrue);
+        expect(config.excludes('lib/l10n/a.dart'), isFalse);
+      });
+
+      test('skips the globs of files between it and the config', () async {
+        final files = {
+          'analysis_options.yaml': warning,
+          'packages/analysis_options.yaml':
+              'analyzer:\n  exclude: ["**/models/**"]\n',
+          'packages/a/analysis_options.yaml': generated,
+        };
+        final config = await configFor(files, 'packages/a');
+        expect(config.excludes('packages/a/lib/models/a.dart'), isFalse);
+        expect(config.excludes('packages/a/lib/l10n/gen/a.dart'), isTrue);
+      });
+
+      test('is not added twice with a vaixell key', () async {
+        final files = {
+          'analysis_options.yaml': warning,
+          'packages/a/analysis_options.yaml': '${generated}vaixell:\n',
+        };
+        final config = await configFor(files, 'packages/a');
+        expect(config.packageExclude, isEmpty);
+        expect(config.excludes('packages/a/lib/l10n/gen/a.dart'), isTrue);
+      });
+
+      test('reads each file once', () async {
+        final tree = MemorySourceTree({
+          'analysis_options.yaml': warning,
+          'packages/a/analysis_options.yaml': generated,
+        });
+        await ConfigResolver(
+          ConfigLoader(tree, RuleSet(Recommended.rules)),
+        ).forPackages(['packages/a', 'packages/a/example', 'packages/b', '']);
+        expect(
+          tree.reads,
+          unorderedEquals([
+            'analysis_options.yaml',
+            'packages/a/analysis_options.yaml',
+          ]),
+        );
+      });
     });
 
     test('reads each file once', () async {

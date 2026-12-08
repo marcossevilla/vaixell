@@ -1,0 +1,3 @@
+files: [lib/history/**]
+exclude: [lib/main_*.dart]
+names: [A, B]

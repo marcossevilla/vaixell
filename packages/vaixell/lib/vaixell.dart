@@ -5,7 +5,7 @@ export 'src/baseline/baseline.dart' show Baseline, BaselineException;
 export 'src/check/check.dart' show Check;
 export 'src/check/write_baseline.dart' show WriteBaseline;
 export 'src/config/config.dart'
-    show Config, ConfiguredPackageRule, ConfiguredRule, RuleSet;
+    show Config, ConfiguredPackageRule, ConfiguredRule, RuleScope, RuleSet;
 export 'src/git/git_runner.dart' show GitException;
 export 'src/model/model.dart'
     show

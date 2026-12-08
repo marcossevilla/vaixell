@@ -89,6 +89,34 @@ void main() {
         ]);
       });
 
+      test('checks the directories and rule files of the config', () async {
+        await writeLib({'a.dart': 'void foo() {}\n'});
+        await d.dir('routes', [
+          d.file('index.dart', 'void onRequest() {}\n'),
+          d.file('_middleware.dart', 'void middleware() {}\n'),
+        ]).create();
+        await d.dir('test', [
+          d.file('a_test.dart', 'class A {\n  static void helper() {}\n}\n'),
+        ]).create();
+        await d
+            .file(
+              'analysis_options.yaml',
+              'vaixell:\n'
+                  '  directories: [lib, routes]\n'
+                  '  rules:\n'
+                  '    top-level-function:\n'
+                  '      exclude: [routes/_middleware.dart]\n'
+                  '    static-method:\n'
+                  '      files: [test/**]\n',
+            )
+            .create();
+        expect(ids((await check()).violations), [
+          'top-level-function:lib/a.dart:foo',
+          'top-level-function:routes/index.dart:onRequest',
+          'static-method:test/a_test.dart:A.helper',
+        ]);
+      });
+
       test('throws a $ConfigException on an invalid config', () async {
         await d
             .file('analysis_options.yaml', 'vaixell:\n  rulez: {}\n')
@@ -246,6 +274,28 @@ workspace:
         expect(report.diff!.fixed, ['top-level-function:lib/a.dart:bar']);
       });
 
+      test('works for files outside lib', () async {
+        await d
+            .file(
+              'analysis_options.yaml',
+              'vaixell:\n  directories: [routes]\n',
+            )
+            .create();
+        await d.dir('routes', [
+          d.file('index.dart', 'void onRequest() {}\n'),
+        ]).create();
+        await WriteBaseline(rules: Recommended.rules, root: d.sandbox)(
+          'baseline.json',
+        );
+        await d.dir('routes', [
+          d.file('index.dart', 'void onRequest() {}\nvoid added() {}\n'),
+        ]).create();
+        final report = await check(baseline: 'baseline.json');
+        expect(ids(report.reported), [
+          'top-level-function:routes/index.dart:added',
+        ]);
+      });
+
       test('suppresses package rule violations', () async {
         const rules = [...Recommended.rules, _PackageRule()];
         await d.file('pubspec.yaml', 'name: a\n').create();
@@ -302,6 +352,29 @@ workspace:
         expect(report.mode, equals(ReportMode.diff));
         expect(ids(report.reported), ['top-level-function:lib/a.dart:added']);
         expect(report.diff!.fixed, ['top-level-function:lib/a.dart:old']);
+      });
+
+      test('works for files outside lib', () async {
+        await d
+            .file(
+              'analysis_options.yaml',
+              'vaixell:\n  directories: [routes]\n',
+            )
+            .create();
+        await d.dir('routes', [
+          d.file('index.dart', 'void onRequest() {}\n'),
+        ]).create();
+        await gitCommitAll(d.sandbox);
+        await File(d.path('routes/index.dart'))
+            .writeAsString('void added() {}\n');
+
+        final report = await check(gitDiff: 'HEAD');
+        expect(ids(report.reported), [
+          'top-level-function:routes/index.dart:added',
+        ]);
+        expect(report.diff!.fixed, [
+          'top-level-function:routes/index.dart:onRequest',
+        ]);
       });
 
       test('compares against the merge-base, not the tip of the ref', () async {
