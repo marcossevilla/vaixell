@@ -70,5 +70,26 @@ typedef F = void Function();
 ''';
       expect(_tester.checkSource(rule, source), isEmpty);
     });
+
+    test('skips functions the VM calls', () {
+      const source = '''
+@pragma('vm:entry-point')
+Future<void> onBackgroundMessage(Object message) async {}
+
+Future<void> syncInBackground() async {}
+''';
+      expect(
+        _tester.checkSource(rule, source).map((f) => f.symbol),
+        equals(['syncInBackground']),
+      );
+    });
+
+    test('still flags other pragmas', () {
+      const source = "@pragma('vm:prefer-inline')\nvoid foo() {}\n";
+      expect(
+        _tester.checkSource(rule, source).map((f) => f.symbol),
+        equals(['foo']),
+      );
+    });
   });
 }

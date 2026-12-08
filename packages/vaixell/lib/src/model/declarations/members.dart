@@ -30,6 +30,13 @@ abstract interface class Method implements FunctionMember {
   /// Whether it's a method, a getter, a setter or an operator.
   FunctionKind get kind;
 
+  /// The annotations, in source order.
+  List<Annotation> get annotations;
+
+  /// The first annotation called [name], whatever its prefix, as
+  /// [TypeDeclaration.annotationNamed] finds it.
+  Annotation? annotationNamed(String name);
+
   /// Whether it's `static`.
   bool get isStatic;
 

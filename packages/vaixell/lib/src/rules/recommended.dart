@@ -19,7 +19,7 @@ abstract final class Recommended {
     TopLevelFunctionRule(),
     TopLevelVariableRule(),
     ExtensionDeclarationRule(),
-    StaticMethodRule(),
+    RuleFactory(StaticMethodRule.ruleId, StaticMethodRule.fromOptions),
     ThrowawayInstanceRule(),
     RawJsonRule(),
     GeneratedJsonRule(),

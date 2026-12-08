@@ -206,6 +206,28 @@ class C {}
     });
 
     group(TopLevelFunction, () {
+      test('read their annotations', () {
+        final function = _single<TopLevelFunction>('''
+@a
+@core.pragma('vm:entry-point')
+void f() {}
+''');
+        expect(function.annotations.map((a) => (a.prefix, a.name)), [
+          (null, 'a'),
+          ('core', 'pragma'),
+        ]);
+        expect(
+          function.annotations.last.arguments.single.literal,
+          'vm:entry-point',
+        );
+        expect(
+          function.annotationNamed('pragma'),
+          same(function.annotations[1]),
+        );
+        expect(function.annotationNamed('core'), isNull);
+        expect(function.annotations.clear, throwsUnsupportedError);
+      });
+
       test('have a name and a kind', () {
         final functions = _declarations(
           'void f() {}\nint get g => 1;\nset s(int v) {}\n',
@@ -333,6 +355,20 @@ abstract class C {
 
       test('know if they are static', () {
         expect(methods.where((m) => m.isStatic).map((m) => m.name), ['g']);
+      });
+
+      test('read their annotations', () {
+        final method = _single<ClassDeclaration>('''
+class C {
+  @override
+  @pragma('vm:entry-point')
+  void m() {}
+}
+''').methods.single;
+        expect(method.annotations.map((a) => a.name), ['override', 'pragma']);
+        expect(method.annotationNamed('pragma'), same(method.annotations[1]));
+        expect(method.annotationNamed('a'), isNull);
+        expect(method.annotations.clear, throwsUnsupportedError);
       });
 
       test('know if they are abstract', () {
