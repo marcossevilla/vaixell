@@ -1,4 +1,8 @@
+import 'package:glob/glob.dart';
+import 'package:path/path.dart' as p;
 import 'package:vaixell/src/model/model.dart';
+import 'package:vaixell/src/options/config_exception.dart';
+import 'package:vaixell/src/options/option_value.dart';
 import 'package:vaixell/src/rules/built_in_rule.dart';
 import 'package:vaixell/src/rules/rule.dart';
 import 'package:vaixell/src/violation/violation.dart';
@@ -13,16 +17,61 @@ import 'package:vaixell/src/violation/violation.dart';
 /// Cascades are allowed, since their value is the instance itself, and so
 /// are constructors with arguments, whose instance carries that data.
 ///
+/// An instance of a type whose name matches one of the `allow` globs isn't
+/// reported, whatever is used on it, for APIs whose instances are values
+/// rather than helpers, such as typed routes.
+///
 /// Ids use the enclosing declaration and the name of the member, such as
 /// `Config.recommended@check`.
-final class const ThrowawayInstanceRule()
+final class ThrowawayInstanceRule({Iterable<String> allow = defaultAllow})
     extends Rule
     with BuiltInRule, ChecksExpressions {
-  /// Creates the rule.
+  /// Creates the rule, which doesn't report instances of the types whose
+  /// name matches one of the [allow] globs.
+  ///
+  /// Throws a [FormatException] when one of them isn't a valid glob.
   this;
 
+  /// Creates the rule from its [options] in config: `allow`, a list of
+  /// globs for type names that replaces [defaultAllow].
+  ///
+  /// Throws a [ConfigException] when there's another option, or `allow`
+  /// isn't a list of valid globs.
+  factory fromOptions(OptionValue options) {
+    options.allowOnly(const {_allowKey});
+    final allow = options.asMap()[_allowKey];
+    if (allow == null) return ThrowawayInstanceRule();
+    final patterns = <String>[];
+    for (final item in allow.asList()) {
+      final pattern = item.asString();
+      try {
+        Glob(pattern);
+      } on FormatException catch (error) {
+        throw item.error('Invalid glob `$pattern`: ${error.message}');
+      }
+      patterns.add(pattern);
+    }
+    return ThrowawayInstanceRule(allow: patterns);
+  }
+
+  /// The rule's id.
+  static const String ruleId = 'throwaway-instance';
+
+  /// The globs allowed without options: `*Route`, for the typed routes a
+  /// code generator makes, where navigating is a method of the route, as in
+  /// `const ProfileRoute().go(context)`.
+  static const List<String> defaultAllow = ['*Route'];
+
+  static const String _allowKey = 'allow';
+
+  /// The globs for the names of the types whose instances aren't reported.
+  final List<Glob> _allow = [
+    for (final pattern in allow)
+      Glob(pattern, context: p.posix, caseSensitive: true),
+  ];
+
   @override
-  String get id => 'throwaway-instance';
+  String get id => ruleId;
 
   @override
   Severity get defaultSeverity => Severity.warning;
@@ -49,10 +98,14 @@ final class const ThrowawayInstanceRule()
   };
 
   bool _isThrowaway(Expression target) => switch (target) {
-    InstanceCreation(arguments: []) => true,
-    MethodCall(target: null, arguments: [], :final name) => _isTypeName(name),
+    InstanceCreation(arguments: [], :final typeName) => !_allows(typeName),
+    MethodCall(target: null, arguments: [], :final name) =>
+      _isTypeName(name) && !_allows(name),
     _ => false,
   };
+
+  /// Whether instances of the type called [name] are allowed.
+  bool _allows(String name) => _allow.any((glob) => glob.matches(name));
 
   /// A leading run of `_` and `$`.
   static final RegExp _leadingPrivacy = RegExp(r'^[_$]+');

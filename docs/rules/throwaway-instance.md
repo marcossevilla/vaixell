@@ -35,6 +35,10 @@ These are allowed:
   types, so it can't tell a named constructor from a static method or a
   factory such as `DateTime.now()`.
 - Instances kept in a variable or a field, as in `final parser = Parser();`.
+- Instances of the types that `allow` names. By default those are the types
+  called `*Route`, for the typed routes a code generator makes, where a
+  route without parameters is `const ProfileRoute()` and navigating is a
+  method of the route. See [Options](#options).
 
 **BAD:**
 
@@ -72,10 +76,62 @@ class Loader {
 }
 ```
 
+## Options
+
+- `allow`: globs for the names of the types whose instances aren't
+  reported, whatever is used on them. Defaults to `["*Route"]`.
+
+Some APIs have this shape on purpose, and their instance is a value, not a
+helper: typed routes, or a package whose entry point is a const object, as
+in `const Uuid().v4()`. The caller can't change them, so allow the type:
+
+```yaml
+vaixell:
+  rules:
+    throwaway-instance:
+      allow:
+        - "*Route"
+        - Uuid
+```
+
+With it, neither of these is reported, and `const RuleIds().check(rules)`
+still is:
+
+```dart
+class ProfileButton extends StatelessWidget {
+  const ProfileButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: () => const ProfileRoute().go(context),
+      child: Text(const Uuid().v4()),
+    );
+  }
+}
+```
+
+- The list replaces the default, so repeat `"*Route"` to keep it.
+  `allow: []` reports every throwaway instance.
+- A glob matches the whole name of the type, without its import prefix or
+  type arguments, and is case-sensitive. Quote the ones that start with `*`.
+- The type is the one that's created, also through a named constructor:
+  `"*Route"` allows `const ProfileRoute.initial().go(context)`.
+
 ## Usage
 
 ```yaml
 vaixell:
   rules:
     throwaway-instance: error # or off
+```
+
+With options, the severity goes next to them:
+
+```yaml
+vaixell:
+  rules:
+    throwaway-instance:
+      severity: error
+      allow: ["*Route", Uuid]
 ```

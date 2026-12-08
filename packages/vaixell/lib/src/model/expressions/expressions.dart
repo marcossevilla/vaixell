@@ -22,9 +22,19 @@ sealed class Expression implements Enclosed {
   /// check is a use of its own.
   Expression get unwrapped;
 
-  /// The name of the method, function, getter or variable this calls or
-  /// reads, looking through parentheses, as `fetch` in `api.fetch()` or
-  /// `api.fetch()()`, or `null` when it has none.
+  /// The name of the method, function, constructor, getter or variable this
+  /// calls or reads, looking through parentheses, or `null` when it has
+  /// none:
+  ///
+  /// - [MethodCall.name] of a [MethodCall], as `fetch` in `api.fetch()` and
+  ///   `X` in `X(a: 1)`.
+  /// - [InstanceCreation.name] of an [InstanceCreation], as `X` in
+  ///   `const X(a: 1)` and `new X(a: 1)`, and `named` in `const X.named()`.
+  ///   So a call to a constructor has the same name with or without `const`
+  ///   or `new`.
+  /// - [Reference.name] of a [Reference], as `value` in `api.value`.
+  /// - That of the callee of a [FunctionCall], as `fetch` in
+  ///   `api.fetch()()`.
   String? get calledName;
 
   /// Whether this, looking through parentheses and `as` casts, is a
@@ -66,6 +76,15 @@ abstract interface class InstanceCreation implements Call {
   /// The last name before the arguments: `fromJson` in
   /// `new User.fromJson(…)`, `User` in `const User()`.
   String get name;
+
+  /// The name of the type that's created, without prefix or type arguments:
+  /// `User` in `const User()`, `new User.fromJson(…)` and
+  /// `const prefix.User.fromJson(…)`.
+  ///
+  /// Without types, `const a.b()` is read as the constructor `b` of the
+  /// type `a`, unless the file imports something `as a`. Then it's the
+  /// unnamed constructor of the type `b`.
+  String get typeName;
 }
 
 /// Any other expression called, as in `(await f)()`.

@@ -39,7 +39,9 @@ mixin _AstExpression on _AstEnclosed implements Expression {
 
   @override
   String? get calledName => switch (unparenthesized) {
-    MethodCall(:final name) || Reference(:final name) => name,
+    MethodCall(:final name) ||
+    InstanceCreation(:final name) ||
+    Reference(:final name) => name,
     FunctionCall(:final callee) => callee.calledName,
     _ => null,
   };

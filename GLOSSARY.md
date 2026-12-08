@@ -102,6 +102,14 @@ _Avoid_: code, nested, inner
 An expression that reads a name without calling it, optionally through a target, as in `name` or `target.name`.
 _Avoid_: identifier, property access, name reference
 
+**Instance creation** (`InstanceCreation`):
+A constructor call written with `const` or `new`, as in `const X()` or `new X.named()`. Without types, `X()` and `X.named()` are method calls.
+_Avoid_: constructor call, instantiation, object creation
+
+**Called name** (`Expression.calledName`):
+The name an expression calls, creates or reads: `fetch` in `api.fetch()`, `X` in `X()`, `const X()` and `new X()`, `named` in `const X.named()`, and `value` in `api.value`. An expression that names nothing, such as a literal, has none.
+_Avoid_: callee, method name, function name
+
 **Type annotation** (`TypeAnnotation`):
 A type written in source, such as `Map<String, dynamic>`, `void Function()` or `(int, String)`.
 _Avoid_: type reference, type

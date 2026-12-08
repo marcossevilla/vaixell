@@ -142,6 +142,25 @@ void g() { void h() {} }
         expect(names, ['fromJson', 'User', 'User']);
       });
 
+      test('has the name of the type that is created', () {
+        const sources = {
+          'const User()': 'User',
+          'new User.fromJson(j)': 'User',
+          'const Config.defaults()': 'Config',
+          'const prefix.Config.defaults()': 'Config',
+          'const p.User()': 'User',
+          'new p.User<int>()': 'User',
+          'const User<int>.named()': 'User',
+          'const q.named()': 'q',
+        };
+        for (final MapEntry(key: source, value: name) in sources.entries) {
+          final creation = _first<InstanceCreation>(
+            "import 'a.dart' as p;\nimport 'b.dart';\nf() => $source;",
+          );
+          expect(creation.typeName, name, reason: source);
+        }
+      });
+
       test('has its arguments', () {
         final creation = _first<InstanceCreation>('f() => new A(1);');
         expect(creation.arguments.single.value, isA<OtherExpression>());
@@ -269,6 +288,13 @@ void g() { void h() {} }
           'await api.value': 'value',
           'await (api.fetch())': 'fetch',
           'await api.fetch()()': 'fetch',
+          'await X(a: 1)': 'X',
+          'await const X(a: 1)': 'X',
+          'await new X(a: 1)': 'X',
+          'await (const X(a: 1))': 'X',
+          'await X.named()': 'named',
+          'await const X.named()': 'named',
+          'await new p.X.named()': 'named',
         };
         for (final MapEntry(key: source, value: name) in sources.entries) {
           expect(awaited(source).calledName, name, reason: source);
