@@ -2,7 +2,8 @@
 
 vaixell checks Dart files by parsing them, without resolving types or running
 `pub get`. The `recommended` preset, which runs when a package has no
-`vaixell:` config, enables every rule below at its default severity.
+`vaixell:` config, enables every rule below at its default severity, except
+`forbidden-import`, which does nothing until config says what to forbid.
 
 It checks the Dart files in a package's `lib/`. To check other directories,
 or to say which files one rule checks, see
@@ -29,6 +30,7 @@ These files are never checked:
 | [`raw-json`](rules/raw-json.md)                           | error   | Keep raw JSON handling inside model classes.           |
 | [`generated-json`](rules/generated-json.md)               | error   | Use json_serializable for `fromJson` and `toJson`.     |
 | [`await-receiver`](rules/await-receiver.md)               | warning | Name an awaited value before using it.                 |
+| [`forbidden-import`](rules/forbidden-import.md)           | error   | Don't import what a layer isn't allowed to depend on.  |
 
 ## Configuration
 

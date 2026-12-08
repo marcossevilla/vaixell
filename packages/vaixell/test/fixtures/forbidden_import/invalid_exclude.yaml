@@ -1,0 +1,3 @@
+imports:
+  - exclude: ["lib/[a"]
+    forbid: [dart:io]
