@@ -7,6 +7,7 @@ import 'package:vaixell/src/rules/static_method.dart';
 import 'package:vaixell/src/rules/throwaway_instance.dart';
 import 'package:vaixell/src/rules/top_level_function.dart';
 import 'package:vaixell/src/rules/top_level_variable.dart';
+import 'package:vaixell/src/violation/violation.dart';
 
 /// The rules that ship with vaixell, which the `recommended` preset enables.
 abstract final class Recommended {
@@ -20,7 +21,11 @@ abstract final class Recommended {
     TopLevelVariableRule(),
     ExtensionDeclarationRule(),
     StaticMethodRule(),
-    ThrowawayInstanceRule(),
+    RuleFactory(
+      ThrowawayInstanceRule.ruleId,
+      ThrowawayInstanceRule.fromOptions,
+      defaultSeverity: Severity.warning,
+    ),
     RawJsonRule(),
     GeneratedJsonRule(),
     AwaitReceiverRule(),
