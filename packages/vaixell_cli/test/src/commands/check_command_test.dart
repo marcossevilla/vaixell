@@ -368,6 +368,18 @@ void main() {
           const GitException('Could not run `git`.', unavailable: true),
           ExitCode.unavailable.code,
         ),
+        'PluginException': (
+          const PluginException('It answered with `{`.', plugin: 'a'),
+          ExitCode.data.code,
+        ),
+        'unavailable PluginException': (
+          const PluginException(
+            'It could not start.',
+            plugin: 'a',
+            unavailable: true,
+          ),
+          ExitCode.unavailable.code,
+        ),
       };
       for (final MapEntry(key: name, value: (error, code)) in errors.entries) {
         for (final format in ['text', 'json']) {

@@ -169,5 +169,21 @@ void main() {
         '$_path:1:1: `my-rule` needs `severity`.',
       );
     });
+
+    test('turns into plain values without the hidden keys', () {
+      final options = YamlOptionValue.of(
+        loadYamlNode('severity: info\na: x\nb: [1, true]\nc: {d: null}\n'),
+        name: 'my-rule',
+        path: _path,
+        without: {'severity'},
+      );
+      expect(options.toJson(), {
+        'a': 'x',
+        'b': [1, true],
+        'c': {'d': null},
+      });
+      expect((options['b'] as YamlOptionValue).toJson(), [1, true]);
+      expect((options['e'] as YamlOptionValue).toJson(), isNull);
+    });
   });
 }

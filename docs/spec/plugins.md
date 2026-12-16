@@ -1,6 +1,6 @@
 # Spec: config-declared plugins
 
-**Status:** proposed, for approval in review.
+**Status:** implemented for plugins that serve vaixell rules; `vaixell_analytica`, `--no-plugins` and timeouts are still to do.
 **Map:** [#75](https://github.com/marcossevilla/vaixell/issues/75).
 **Vocabulary:** [`GLOSSARY.md`](../../GLOSSARY.md), plus the terms in [Vocabulary](#vocabulary).
 **Builds on:** [package rules](package-rules.md), for findings that carry a path, a line and a column.
@@ -250,6 +250,14 @@ Each has a proposal; approving the spec approves them.
 5. **Where the helper lives.** In `vaixell`, a plugin depends on the whole library and its `analyzer` constraint. **Proposal:** start in `vaixell` as `plugin.dart`; move it to its own package if a plugin can't resolve.
 6. **A stable symbol for a clone.** A clone has no name, and its lines move. **Proposal:** the name of the declaration each instance is in, with a qualifier from a hash of the normalized tokens, as in `ApiClient.getUser@clone-3f2a`. To be confirmed against what `dedupe` reports.
 7. **Timeouts.** A plugin that hangs would hang the run. **Proposal:** none in the first version; `--verbose` shows which plugin is running.
+
+## What the first version does differently
+
+- **A plugin serves vaixell rules.** `Plugin(rules)` takes rules and package rules, the same `RuleEntry` list a custom entry point passes to vaixell, and runs the ones a package enables with vaixell's engine inside the plugin process. That's what lets a project keep its own rules in a package of its workspace. `PluginRule` and `PluginPackage`, for analyses that aren't vaixell rules, such as analytica's, come with `vaixell_analytica`.
+- **No `exclude` in `check`.** vaixell drops findings in excluded and generated files itself, as it does for package rules, so the plugin isn't told about them.
+- **No `docs` yet.** A plugin rule's violations have no `docs`.
+- **Lines before the first response.** vaixell skips lines of standard output that don't start with `{`, which `dart run` can write while it resolves a plugin at a constraint.
+- **An `error` response.** A plugin answers a request it can't serve, such as one in another protocol version, with `{"protocol": 1, "error": "…"}`, which fails the run with a `PluginException`.
 
 ## Out of scope
 

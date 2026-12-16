@@ -133,6 +133,22 @@ final class YamlOptionValue._({
   ConfigException error(String message) =>
       ConfigException(message, path: _path, line: _line, column: _column);
 
+  /// The value as plain Dart values that encode to JSON, without the keys
+  /// that are hidden, such as `severity`, for a rule that a plugin runs.
+  Object? toJson() => _isRoot
+      ? {for (final MapEntry(:key, :value) in _entries) key: _plain(value)}
+      : _plain(_node);
+
+  static Object? _plain(YamlNode? node) => switch (node) {
+    YamlMap(:final nodes) => {
+      for (final MapEntry(:key, :value) in nodes.entries)
+        '${(key as YamlNode).value}': _plain(value),
+    },
+    YamlList(:final nodes) => [for (final item in nodes) _plain(item)],
+    YamlScalar(:final value) => value,
+    _ => null,
+  };
+
   YamlMap get _map => switch (_node) {
     final YamlMap map => map,
     _ => throw _mismatch('a map'),
