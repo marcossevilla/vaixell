@@ -112,50 +112,53 @@ final class PluginHost._(
   /// [PluginException] when a plugin fails.
   Future<void> check(List<Package> packages) async {
     for (final (source, connection) in _plugins) {
-      final enabled = <Package, List<PluginPackageRule>>{
-        for (final package in packages)
-          package: [
-            for (final configured in package.config.packageRules)
-              if (configured.rule case final PluginPackageRule rule
-                  when rule.plugin == source.name)
-                rule,
-          ],
-      }..removeWhere((_, rules) => rules.isEmpty);
+      final enabled = _enabled(source.name, packages);
       if (enabled.isEmpty) continue;
       final response = _checked(
         source.name,
-        await connection.send({
-          'protocol': pluginProtocol,
-          'method': 'check',
-          'root': _root,
-          'packages': [
-            for (final MapEntry(key: package, value: rules) in enabled.entries)
-              {
-                'path': package.path,
-                'name': package.name,
-                'rules': {
-                  for (final rule in rules) rule.id: _json(rule.options),
-                },
-              },
-          ],
-        }),
+        await connection.send(_checkRequest(enabled)),
       );
       for (final error in _list(source.name, response, 'optionErrors')) {
         throw _optionError(source.name, error, enabled);
       }
-      final found = <PluginPackageRule, Map<String, List<PackageFinding>>>{};
       for (final item in _list(source.name, response, 'findings')) {
         final (rule, package, finding) = _finding(source.name, item, enabled);
-        ((found[rule] ??= {})[package] ??= []).add(finding);
-      }
-      for (final MapEntry(key: rule, value: byPackage) in found.entries) {
-        for (final MapEntry(key: package, value: findings)
-            in byPackage.entries) {
-          rule.found(package, findings);
-        }
+        rule.found(package, [finding]);
       }
     }
   }
+
+  /// The rules of [plugin] that each of [packages] enables, for those that
+  /// enable one.
+  static Map<Package, List<PluginPackageRule>> _enabled(
+    String plugin,
+    List<Package> packages,
+  ) => {
+    for (final package in packages)
+      package: [
+        for (final configured in package.config.packageRules)
+          if (configured.rule case final PluginPackageRule rule
+              when rule.plugin == plugin)
+            rule,
+      ],
+  }..removeWhere((_, rules) => rules.isEmpty);
+
+  /// The `check` request for the [enabled] rules of each package.
+  Map<String, Object?> _checkRequest(
+    Map<Package, List<PluginPackageRule>> enabled,
+  ) => {
+    'protocol': pluginProtocol,
+    'method': 'check',
+    'root': _root,
+    'packages': [
+      for (final MapEntry(key: package, value: rules) in enabled.entries)
+        {
+          'path': package.path,
+          'name': package.name,
+          'rules': {for (final rule in rules) rule.id: _json(rule.options)},
+        },
+    ],
+  };
 
   /// Ends every plugin.
   Future<void> close() async {
@@ -240,23 +243,33 @@ final class PluginHost._(
         plugin: plugin,
       );
     }
-    var value = rule.options;
+    return _at(rule.options, key).error(message);
+  }
+
+  /// The value at [key] of [options], or the deepest one on the way when
+  /// config doesn't have it.
+  static OptionValue _at(OptionValue options, List<Object?> key) {
+    var value = options;
     try {
       for (final part in key) {
-        value = switch (part) {
-          final String name => value[name],
-          final int index => switch (value.asList()) {
-            final list when index >= 0 && index < list.length => list[index],
-            _ => value,
-          },
-          _ => value,
-        };
+        value = _child(value, part);
       }
     } on ConfigException {
       // The key path is not in config: report at the deepest value found.
     }
-    return value.error(message);
+    return value;
   }
+
+  /// The value at [part], a key or a list index, of [value], or [value]
+  /// itself when it has none.
+  static OptionValue _child(OptionValue value, Object? part) => switch (part) {
+    final String name => value[name],
+    final int index => switch (value.asList()) {
+      final list when index >= 0 && index < list.length => list[index],
+      _ => value,
+    },
+    _ => value,
+  };
 
   /// The rule, the package path and the finding of [json], a finding of
   /// [plugin] that has to be in one of the [enabled] packages, for a rule

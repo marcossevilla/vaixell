@@ -162,27 +162,27 @@ class CheckCommand._({
         fatalWarnings: fatalWarnings,
         reporter: reporter,
       );
-    } on ConfigException catch (error) {
-      return _fail(error, ExitCode.config);
-    } on BaselineException catch (error) {
-      return _fail(error, ExitCode.config);
-    } on GitException catch (error) {
-      return _fail(
-        error,
-        error.unavailable ? ExitCode.unavailable : ExitCode.data,
-      );
-    } on PluginException catch (error) {
-      return _fail(
-        error,
-        error.unavailable ? ExitCode.unavailable : ExitCode.data,
-      );
-    } on FileSystemException catch (error) {
-      return _fail(
-        '${error.message}${error.path == null ? '' : ': ${error.path}'}',
-        ExitCode.ioError,
-      );
+    } on Exception catch (error) {
+      final failure = _failure(error);
+      if (failure == null) rethrow;
+      return _fail(failure.$1, failure.$2);
     }
   }
+
+  /// What to log for [error] and the code to exit with, or `null` when the
+  /// command doesn't handle it.
+  static (Object, ExitCode)? _failure(Exception error) => switch (error) {
+    ConfigException() || BaselineException() => (error, ExitCode.config),
+    GitException(:final unavailable) || PluginException(:final unavailable) => (
+      error,
+      unavailable ? ExitCode.unavailable : ExitCode.data,
+    ),
+    FileSystemException(:final message, :final path) => (
+      '$message${path == null ? '' : ': $path'}',
+      ExitCode.ioError,
+    ),
+    _ => null,
+  };
 
   /// Logs [error] and returns [code].
   int _fail(Object error, ExitCode code) {
