@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-dev.4](https://github.com/marcossevilla/vaixell/compare/vaixell_cli-v0.1.0-dev.3...vaixell_cli-v0.1.0-dev.4) (2026-12-16)
+
+
+### Features
+
+* run plugins and report their findings ([#153](https://github.com/marcossevilla/vaixell/issues/153)) ([7e9ecd4](https://github.com/marcossevilla/vaixell/commit/7e9ecd452c357f014e9ee5bd343fea6ca775c692))
+
 ## [0.1.0-dev.3](https://github.com/marcossevilla/vaixell/compare/vaixell_cli-v0.1.0-dev.2...vaixell_cli-v0.1.0-dev.3) (2026-12-08)
 
 
