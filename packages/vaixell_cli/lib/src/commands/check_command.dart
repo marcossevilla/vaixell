@@ -171,6 +171,11 @@ class CheckCommand._({
         error,
         error.unavailable ? ExitCode.unavailable : ExitCode.data,
       );
+    } on PluginException catch (error) {
+      return _fail(
+        error,
+        error.unavailable ? ExitCode.unavailable : ExitCode.data,
+      );
     } on FileSystemException catch (error) {
       return _fail(
         '${error.message}${error.path == null ? '' : ': ${error.path}'}',

@@ -71,6 +71,59 @@ don't, and the analyzer's `include:` is never followed.
 
 Unknown keys, rules and presets are errors. `parse-error` can't be turned off.
 
+## Plugins
+
+Rules that live in a package of their own, such as the rules of one
+project, run with the stock `vaixell` once the root `analysis_options.yaml`
+declares that package as a plugin:
+
+```yaml
+# analysis_options.yaml, at the repository root
+vaixell:
+  plugins:
+    app_rules:
+      path: packages/app_rules # a directory, relative to the root
+    my_rules: ^0.1.0 # or a version constraint, from pub.dev
+```
+
+Then any package's config enables the plugin's rules like vaixell's own:
+
+```yaml
+vaixell:
+  rules:
+    select-over-watch: error
+```
+
+- `plugins` is only read from the root `analysis_options.yaml`. Each entry
+  is a package name with a version constraint other than `any`, or a map
+  with a `path`.
+- Declaring a plugin turns none of its rules on: a package enables each
+  rule it follows. A plugin rule whose id is taken by another rule is an
+  error.
+- vaixell starts each plugin once per run with `dart run`: a path plugin as
+  `dart run bin/vaixell_plugin.dart` in its directory, which must be
+  resolved, and one at a constraint as
+  `dart run <package>:vaixell_plugin@<constraint>` in the root, which needs
+  the network the first time. A repository without plugins starts nothing.
+- Their findings are violations like any other, with the same ids,
+  severities, ignore comments, excludes and baselines. Plugins read the
+  files on disk, so with `--git-diff` their violations are on both sides
+  and are only new in a file the base lacks.
+- A plugin that can't start or fails stops the run with exit code 69 or 65.
+
+A plugin is a package with a `bin/vaixell_plugin.dart` that serves its
+rules, written like vaixell's own, with `package:vaixell/plugin.dart`:
+
+```dart
+import 'package:vaixell/plugin.dart';
+import 'package:app_rules/app_rules.dart';
+
+Future<void> main() => Plugin(appRules).serve();
+```
+
+The [plugins spec](spec/plugins.md) describes the protocol, one JSON object
+per line between vaixell and the plugin.
+
 ## Baselines
 
 To adopt a rule in an existing repository without fixing every finding at

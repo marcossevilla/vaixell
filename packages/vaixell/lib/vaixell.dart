@@ -60,6 +60,8 @@ export 'src/model/model.dart'
         Use;
 export 'src/options/config_exception.dart' show ConfigException;
 export 'src/options/option_value.dart' show OptionValue;
+export 'src/plugin/plugin_runner.dart'
+    show PluginConnection, PluginException, PluginRunner, ProcessPluginRunner;
 export 'src/report/github_reporter.dart' show GithubReporter;
 export 'src/report/json_reporter.dart' show JsonReporter;
 export 'src/report/report.dart' show Report, ReportMode;
