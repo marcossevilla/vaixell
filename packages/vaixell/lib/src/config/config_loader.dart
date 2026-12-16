@@ -85,7 +85,7 @@ final class _ConfigFile(
     }
   }
 
-  static const List<String> _keys = ['include', 'rules', 'exclude'];
+  static const List<String> _keys = ['include', 'rules', 'exclude', 'plugins'];
   static const String _recommended = 'recommended';
 
   /// The directory of [path], which the `exclude` globs are relative to.
@@ -117,6 +117,13 @@ final class _ConfigFile(
           overrides = _rules(rules, value);
         case 'exclude':
           exclude = _exclude(value);
+        case 'plugins' when path == ConfigLoader.defaultPath:
+          break;
+        case 'plugins':
+          throw key.configError(
+            '`plugins` is only read from the root `analysis_options.yaml`.',
+            path: path,
+          );
         case final name:
           throw key.configError(
             'Unknown key `$name` under `vaixell`. '

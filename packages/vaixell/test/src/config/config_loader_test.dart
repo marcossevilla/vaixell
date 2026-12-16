@@ -267,6 +267,31 @@ void main() {
       });
     });
 
+    group('plugins', () {
+      const yaml = 'vaixell:\n  plugins:\n    a: ^1.0.0\n';
+
+      test('are read from the root by PluginsConfig, not here', () async {
+        expect(severitiesOf(await _load(yaml)), equals(_recommended));
+      });
+
+      test('are an error in a package', () async {
+        await expectLater(
+          ConfigLoader(
+            MemorySourceTree({'packages/a/analysis_options.yaml': yaml}),
+            RuleSet(Recommended.rules),
+          ).loadIfPresent(path: 'packages/a/analysis_options.yaml'),
+          throwsA(
+            isA<ConfigException>().having(
+              (e) => '$e',
+              'toString()',
+              'packages/a/analysis_options.yaml:2:3: `plugins` is only read '
+                  'from the root `analysis_options.yaml`.',
+            ),
+          ),
+        );
+      });
+    });
+
     group('invalid config', () {
       final cases = <String, (String, String)>{
         'invalid YAML': (
@@ -280,7 +305,7 @@ void main() {
         'an unknown key': (
           'vaixell:\n  rule: {}\n',
           'analysis_options.yaml:2:3: Unknown key `rule` under `vaixell`. '
-              'Expected one of: include, rules, exclude.',
+              'Expected one of: include, rules, exclude, plugins.',
         ),
         'an unknown preset': (
           'vaixell:\n  include: strict\n',
