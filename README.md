@@ -14,7 +14,8 @@ This repository is a [pub workspace][workspace]. Its packages live in
 Run `dart pub get` at the root to resolve every package.
 
 See [`docs`](docs/) for the rules vaixell supports and how to
-configure them.
+configure them, and [Write your own rule](docs/custom-rules.md) to run
+rules of your own next to them.
 
 ## Releasing
 

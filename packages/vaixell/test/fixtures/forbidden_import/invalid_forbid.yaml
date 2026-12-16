@@ -1,0 +1,2 @@
+imports:
+  - forbid: ["lib/[a"]

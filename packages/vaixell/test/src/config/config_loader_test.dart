@@ -459,7 +459,8 @@ void main() {
           'analysis_options.yaml:3:5: Unknown rule `no-globals`. '
               'Available rules: parse-error, top-level-function, '
               'top-level-variable, extension-declaration, static-method, '
-              'throwaway-instance, raw-json, generated-json, await-receiver.',
+              'throwaway-instance, raw-json, generated-json, await-receiver, '
+              'forbidden-import.',
         ),
         'an unknown severity': (
           'vaixell:\n  rules:\n    top-level-function: hint\n',
@@ -844,7 +845,10 @@ void main() {
       test('the rules follow the order of the entries', () async {
         final reversed = Recommended.rules.reversed.toList();
         final config = await load('vaixell: {}\n', reversed);
-        expect(config.rules.map((r) => r.rule), reversed);
+        expect(
+          config.rules.map((r) => r.rule.id),
+          reversed.where((r) => r.recommended).map((r) => r.id),
+        );
       });
     });
   });

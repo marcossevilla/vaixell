@@ -27,6 +27,7 @@
     "pbjson",
     "pbserver",
     "pkgs",
+    "Riverpod",
     "vaixell",
     "worktree"
   ]

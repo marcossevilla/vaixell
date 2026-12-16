@@ -1,0 +1,4 @@
+imports:
+  - files: lib/**
+    except: [lib/a.dart]
+    forbid: [dart:io]

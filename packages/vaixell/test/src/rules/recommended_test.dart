@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'package:test/test.dart';
 import 'package:vaixell/src/rules/built_in_rule.dart';
+import 'package:vaixell/src/rules/forbidden_import.dart';
 import 'package:vaixell/vaixell.dart';
 
 void main() {
@@ -17,6 +18,7 @@ void main() {
         'raw-json',
         'generated-json',
         'await-receiver',
+        'forbidden-import',
       ]);
     });
 
@@ -33,8 +35,14 @@ void main() {
       }
     });
 
-    test('are all recommended', () {
-      expect(Recommended.rules.map((r) => r.recommended), everyElement(isTrue));
+    test('are all recommended, but those that need options', () {
+      expect(
+        [
+          for (final rule in Recommended.rules)
+            if (!rule.recommended) rule.id,
+        ],
+        ['forbidden-import'],
+      );
     });
 
     test('each rule and parse-error link to a docs page that exists', () {
@@ -43,7 +51,11 @@ void main() {
       final docs = Isolate.resolvePackageUriSync(Uri.parse('package:vaixell/'))!
           .resolve('../../../docs/rules/');
       for (final rule in Recommended.rules) {
-        expect(rule, isA<BuiltInRule>(), reason: rule.id);
+        final built = switch (rule) {
+          RuleFactory(id: 'forbidden-import') => ForbiddenImportRule(const []),
+          _ => rule,
+        };
+        expect(built, isA<BuiltInRule>(), reason: rule.id);
       }
       for (final id in [
         Config.parseErrorId,

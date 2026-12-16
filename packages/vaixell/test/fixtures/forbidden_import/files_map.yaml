@@ -1,0 +1,3 @@
+imports:
+  - files: {a: b}
+    forbid: [dart:io]
