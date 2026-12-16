@@ -1,17 +1,16 @@
 name: vaixell
-description: Checks architecture rules in Dart and Flutter repositories without resolving types or running pub get.
-version: 0.1.0-dev.3 # x-release-please-version
+description: >-
+  Checks architecture rules in Dart and Flutter repositories without resolving
+  types or running pub get.
+version: 0.1.0-dev.4
 repository: https://github.com/marcossevilla/vaixell/tree/main/packages/vaixell
 issue_tracker: https://github.com/marcossevilla/vaixell/issues
 topics:
   - architecture
   - lints
-
 resolution: workspace
-
 environment:
   sdk: ^3.13.0
-
 dependencies:
   analyzer: ^14.5.0
   collection: ^1.19.1
@@ -19,7 +18,6 @@ dependencies:
   meta: ^1.19.0
   path: ^1.9.1
   yaml: ^3.1.4
-
 dev_dependencies:
   mocktail: ^1.0.5
   test: ^1.33.0
