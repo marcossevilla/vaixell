@@ -98,84 +98,95 @@ final class Plugin(
   Future<Map<String, Object?>> _check(Map<String, Object?> request) async {
     final ruleSet = RuleSet(rules);
     final root = _field<String>(request, 'root');
-    final findings = <Map<String, Object?>>[];
     final optionErrors = <Map<String, Object?>>[];
-    final packages = <Package>[];
-    for (final item in _field<List<Object?>>(request, 'packages')) {
-      if (item is! Map<String, Object?>) {
-        throw const _BadRequest('A package is a JSON object.');
-      }
-      final path = _field<String>(item, 'path');
-      final configured = <ConfiguredRule>[];
-      final configuredPackage = <ConfiguredPackageRule>[];
-      final enabled = _field<Map<String, Object?>>(item, 'rules');
-      for (final MapEntry(key: id, value: options) in enabled.entries) {
-        final entry = ruleSet[id];
-        if (entry == null) throw _BadRequest('Unknown rule `$id`.');
-        final given = JsonOptionValue(options, name: id);
-        try {
-          // Exhaustive over the sealed family, as in `Config.configure`.
-          switch (entry) {
-            case Rule():
-              configured.add(
-                ConfiguredRule(entry.build(given), Severity.error),
-              );
-            case RuleFactory():
-              configured.add(
-                ConfiguredRule(entry.build(given), Severity.error),
-              );
-            case PackageRule():
-              configuredPackage.add(
-                ConfiguredPackageRule(entry.build(given), Severity.error),
-              );
-            case PackageRuleFactory():
-              configuredPackage.add(
-                ConfiguredPackageRule(entry.build(given), Severity.error),
-              );
-          }
-        } on ConfigException catch (error) {
-          optionErrors.add({
-            'package': path,
-            'rule': id,
-            'key': error is OptionKeyException ? error.key : const <Object>[],
-            'message': error.message,
-          });
-        }
-      }
-      packages.add(
-        Package(
-          path: path,
-          name: item['name'] as String?,
-          config: Config(
-            rules: configured,
-            packageRules: configuredPackage,
-            root: path,
-          ),
-        ),
-      );
-    }
-    if (optionErrors.isEmpty) {
-      final violations = await _engine.run(
-        tree: FileSystemSourceTree(Directory(root)),
-        packages: packages,
-      );
-      for (final violation in violations) {
-        if (violation.rule == Config.parseErrorId) continue;
-        findings.add({
-          'rule': violation.rule,
-          'path': violation.path,
-          'line': violation.line,
-          'column': violation.column,
-          'message': violation.message,
-          'symbol': ?_symbolOf(violation),
-        });
-      }
-    }
+    final packages = [
+      for (final item in _field<List<Object?>>(request, 'packages'))
+        _package(item, ruleSet, optionErrors),
+    ];
     return {
       'protocol': pluginProtocol,
-      'findings': findings,
+      'findings': optionErrors.isEmpty ? await _findings(root, packages) : [],
       'optionErrors': optionErrors,
     };
+  }
+
+  /// The package of [item] in a `check` request, with the [ruleSet] rules
+  /// it enables. The errors of their options go to [optionErrors].
+  Package _package(
+    Object? item,
+    RuleSet ruleSet,
+    List<Map<String, Object?>> optionErrors,
+  ) {
+    if (item is! Map<String, Object?>) {
+      throw const _BadRequest('A package is a JSON object.');
+    }
+    final path = _field<String>(item, 'path');
+    final enabled = _field<Map<String, Object?>>(item, 'rules');
+    final configs = [
+      for (final MapEntry(key: id, value: options) in enabled.entries)
+        ?_configure(ruleSet, id, options, path, optionErrors),
+    ];
+    return Package(
+      path: path,
+      name: item['name'] as String?,
+      config: Config(
+        rules: [for (final config in configs) ...config.rules],
+        packageRules: [for (final config in configs) ...config.packageRules],
+        root: path,
+      ),
+    );
+  }
+
+  /// The config that enables the rule [id] of [ruleSet] with [options], or
+  /// `null` when they aren't valid, which adds an error to [optionErrors].
+  static Config? _configure(
+    RuleSet ruleSet,
+    String id,
+    Object? options,
+    String path,
+    List<Map<String, Object?>> optionErrors,
+  ) {
+    final entry = ruleSet[id] ?? (throw _BadRequest('Unknown rule `$id`.'));
+    try {
+      return Config.configure(
+        RuleSet([entry]),
+        options: (id) => JsonOptionValue(options, name: id),
+        severities: {id: Severity.error},
+        recommended: false,
+      );
+    } on ConfigException catch (error) {
+      optionErrors.add({
+        'package': path,
+        'rule': id,
+        'key': error is OptionKeyException ? error.key : const <Object>[],
+        'message': error.message,
+      });
+      return null;
+    }
+  }
+
+  /// What the rules of [packages] find in the files under [root], without
+  /// syntax errors, which vaixell reports itself.
+  static Future<List<Map<String, Object?>>> _findings(
+    String root,
+    List<Package> packages,
+  ) async {
+    final violations = await _engine.run(
+      tree: FileSystemSourceTree(Directory(root)),
+      packages: packages,
+    );
+    return [
+      for (final violation in violations)
+        if (violation.rule != Config.parseErrorId)
+          {
+            'rule': violation.rule,
+            'path': violation.path,
+            'line': violation.line,
+            'column': violation.column,
+            'message': violation.message,
+            'symbol': ?_symbolOf(violation),
+          },
+    ];
   }
 
   /// The symbol of [violation], from its id: `rule:path:symbol`, with a
