@@ -1,9 +1,9 @@
 part of '../model.dart';
 
 final class _AstMethod(
-  final _AstDartFile file,
-  final ast.MethodDeclaration node,
-) implements Method {
+  @override final _AstDartFile file,
+  @override final ast.MethodDeclaration node,
+) with _AstAnnotated implements Method {
   @override
   late final String? symbol = file.symbolOf(
     file.enclosing(node).declaration,

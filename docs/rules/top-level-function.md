@@ -22,6 +22,11 @@ any more than the function could, and
 A top-level `main` function is allowed, because apps and scripts need an
 entrypoint.
 
+So is a function annotated `@pragma('vm:entry-point')`. The VM calls it from
+outside Dart, as it does with the handler of a background message or the
+callback of background work, so it has to be top-level or static. Other
+pragmas, such as `@pragma('vm:prefer-inline')`, don't count.
+
 **BAD:**
 
 ```dart
@@ -46,6 +51,9 @@ class Checkout {
 }
 
 void main() {}
+
+@pragma('vm:entry-point')
+Future<void> onBackgroundMessage(RemoteMessage message) async {}
 ```
 
 ## Usage

@@ -21,7 +21,7 @@ generates that code from the class itself. This rule reports:
   and the parameter can be null-checked, cast or parenthesized, as in
   `_$UserFromJson(json! as Map<String, dynamic>)`.
 - A static `fromJson` method, since json_serializable expects a factory
-  constructor. `static-method` reports it too. Make it a factory
+  constructor. `static-method` leaves it to this rule. Make it a factory
   constructor rather than an instance method, which neither rule checks.
 - A static `toJson` method, since json_serializable expects an instance
   method and `this` isn't available in a static one. `static-method`

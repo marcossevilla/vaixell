@@ -71,6 +71,13 @@ abstract interface class TopLevelFunction implements Declaration {
   /// The name.
   String get name;
 
+  /// The annotations, in source order.
+  List<Annotation> get annotations;
+
+  /// The first annotation called [name], whatever its prefix, as
+  /// [TypeDeclaration.annotationNamed] finds it.
+  Annotation? annotationNamed(String name);
+
   /// Whether it's a function, a getter, a setter or an operator.
   FunctionKind get kind;
 }

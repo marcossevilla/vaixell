@@ -609,7 +609,7 @@ void main() {
       test('the rules follow the order of the entries', () async {
         final reversed = Recommended.rules.reversed.toList();
         final config = await load('vaixell: {}\n', reversed);
-        expect(config.rules.map((r) => r.rule), reversed);
+        expect(config.rules.map((r) => r.rule.id), reversed.map((r) => r.id));
       });
     });
   });

@@ -33,6 +33,13 @@ void main() {
       }
     });
 
+    test('static-method takes options', () {
+      expect(
+        Recommended.rules.singleWhere((r) => r.id == 'static-method'),
+        isA<RuleFactory>(),
+      );
+    });
+
     test('are all recommended', () {
       expect(Recommended.rules.map((r) => r.recommended), everyElement(isTrue));
     });
@@ -42,8 +49,8 @@ void main() {
       // docs are three levels up, whatever directory the tests run from.
       final docs = Isolate.resolvePackageUriSync(Uri.parse('package:vaixell/'))!
           .resolve('../../../docs/rules/');
-      for (final rule in Recommended.rules) {
-        expect(rule, isA<BuiltInRule>(), reason: rule.id);
+      for (final rule in Config.recommended(RuleSet(Recommended.rules)).rules) {
+        expect(rule.rule, isA<BuiltInRule>(), reason: rule.rule.id);
       }
       for (final id in [
         Config.parseErrorId,
