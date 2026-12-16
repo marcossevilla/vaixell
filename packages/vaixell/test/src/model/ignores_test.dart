@@ -122,6 +122,32 @@ final x = [
       expect(ignores.turnsOff('rule-b', line: 2), isFalse);
     });
 
+    test('accepts underscores in place of the hyphens of a rule id', () {
+      final ignores = _ignores(
+        'void f() {} // ignore: static_method, avoid_print\n'
+        '// ignore: top_level-function\n'
+        'void g() {}\n',
+      );
+      expect(ignores.turnsOff('static-method', line: 1), isTrue);
+      expect(ignores.turnsOff('avoid-print', line: 1), isTrue);
+      expect(ignores.turnsOff('top-level-function', line: 3), isFalse);
+      expect(ignores.turnsOff('static-method', line: 3), isFalse);
+    });
+
+    test('accepts underscores in ignore_for_file', () {
+      final ignores = _ignores(
+        '// ignore_for_file: static_method, avoid_print\nvoid f() {}\n',
+      );
+      expect(ignores.turnsOffFile('static-method'), isTrue);
+      expect(ignores.turnsOff('static-method', line: 2), isTrue);
+      expect(ignores.turnsOffFile('top-level-function'), isFalse);
+    });
+
+    test('does not accept hyphens in place of the underscores of an id', () {
+      final ignores = _ignores('// ignore: my-rule\nvoid f() {}\n');
+      expect(ignores.turnsOff('my_rule', line: 2), isFalse);
+    });
+
     test('matches ids case-sensitively', () {
       final ignores = _ignores('// ignore: Rule\nvoid f() {}\n');
       expect(ignores.turnsOff('rule', line: 2), isFalse);

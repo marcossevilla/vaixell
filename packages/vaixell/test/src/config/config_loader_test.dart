@@ -678,6 +678,115 @@ void main() {
       );
     });
 
+    group("a package's analyzer exclude", () {
+      const generated = 'analyzer:\n  exclude: [lib/l10n/gen/*]\n';
+
+      Future<Config> configFor(
+        Map<String, String> files,
+        String package,
+      ) async => (await _resolver(files).forPackages([package]))[package]!;
+
+      test('applies without a vaixell key, under the root config', () async {
+        final files = {
+          'analysis_options.yaml': warning,
+          'packages/a/analysis_options.yaml': generated,
+        };
+        final config = await configFor(files, 'packages/a');
+        expect(
+          severitiesOf(config)['top-level-function'],
+          equals(Severity.warning),
+        );
+        expect(
+          config.excludes('packages/a/lib/l10n/gen/app_localizations.dart'),
+          isTrue,
+        );
+        expect(config.excludes('packages/a/lib/l10n/l10n.dart'), isFalse);
+        expect(
+          config.excludes('packages/b/lib/l10n/gen/app_localizations.dart'),
+          isFalse,
+        );
+      });
+
+      test('adds to the excludes of the config that applies', () async {
+        final files = {
+          'analysis_options.yaml':
+              'analyzer:\n  exclude: ["**/*.pb.dart"]\n'
+              'vaixell:\n  exclude: ["**/legacy/**"]\n',
+          'packages/a/analysis_options.yaml': generated,
+        };
+        final config = await configFor(files, 'packages/a');
+        expect(config.excludes('packages/a/lib/l10n/gen/a.dart'), isTrue);
+        expect(config.excludes('packages/a/lib/legacy/a.dart'), isTrue);
+        expect(config.excludes('packages/a/lib/a.pb.dart'), isTrue);
+      });
+
+      test('applies to that package only', () async {
+        final files = {
+          'analysis_options.yaml': warning,
+          'packages/a/analysis_options.yaml': generated,
+        };
+        final configs = await _resolver(files)
+            .forPackages(['packages/a', 'packages/b', '']);
+        expect(configs['packages/b']!.packageExclude, isEmpty);
+        expect(configs['']!.packageExclude, isEmpty);
+        expect(configs['']!.excludes('lib/l10n/gen/a.dart'), isFalse);
+      });
+
+      test('applies with the recommended config', () async {
+        final files = {'packages/a/analysis_options.yaml': generated};
+        final config = await configFor(files, 'packages/a');
+        expect(severitiesOf(config), equals(_recommended));
+        expect(config.excludes('packages/a/lib/l10n/gen/a.dart'), isTrue);
+      });
+
+      test('applies to the root package without a vaixell key', () async {
+        final config = await configFor({
+          'analysis_options.yaml': generated,
+        }, '');
+        expect(config.excludes('lib/l10n/gen/a.dart'), isTrue);
+        expect(config.excludes('lib/l10n/a.dart'), isFalse);
+      });
+
+      test('skips the globs of files between it and the config', () async {
+        final files = {
+          'analysis_options.yaml': warning,
+          'packages/analysis_options.yaml':
+              'analyzer:\n  exclude: ["**/models/**"]\n',
+          'packages/a/analysis_options.yaml': generated,
+        };
+        final config = await configFor(files, 'packages/a');
+        expect(config.excludes('packages/a/lib/models/a.dart'), isFalse);
+        expect(config.excludes('packages/a/lib/l10n/gen/a.dart'), isTrue);
+      });
+
+      test('is not added twice with a vaixell key', () async {
+        final files = {
+          'analysis_options.yaml': warning,
+          'packages/a/analysis_options.yaml': '${generated}vaixell:\n',
+        };
+        final config = await configFor(files, 'packages/a');
+        expect(config.packageExclude, isEmpty);
+        expect(config.excludes('packages/a/lib/l10n/gen/a.dart'), isTrue);
+      });
+
+      test('reads each file once', () async {
+        final tree = MemorySourceTree({
+          'analysis_options.yaml': warning,
+          'packages/a/analysis_options.yaml': generated,
+        });
+        await ConfigResolver(
+          ConfigLoader(tree, RuleSet(Recommended.rules)),
+        ).forPackages(['packages/a', 'packages/a/example', 'packages/b', '']);
+        expect(
+          tree.reads,
+          unorderedEquals([
+            'analysis_options.yaml',
+            'packages/a/analysis_options.yaml',
+          ]),
+        );
+      });
+    });
+
     test('reads each file once', () async {
       final tree = MemorySourceTree({'analysis_options.yaml': warning});
       final resolver = ConfigResolver(

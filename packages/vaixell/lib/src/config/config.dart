@@ -49,9 +49,21 @@ class const Config({
   /// The directory of the file that declared this config, relative to the
   /// repository root, or `''` for the root itself.
   final String root = '',
+
+  /// Globs, relative to [packageRoot], for more files that aren't checked:
+  /// those under `analyzer: exclude:` in the `analysis_options.yaml` of a
+  /// package that takes this config from another file.
+  final List<Glob> packageExclude = const [],
+
+  /// The directory of the package that the [packageExclude] globs are
+  /// relative to, relative to the repository root, or `''` for the root
+  /// itself.
+  final String packageRoot = '',
 }) {
   /// Creates a config that runs [rules] and [packageRules] and skips files
-  /// that match any of the [exclude] globs, which are relative to [root].
+  /// that match any of the [exclude] globs, which are relative to [root],
+  /// or any of the [packageExclude] globs, which are relative to
+  /// [packageRoot].
   this;
 
   /// Creates the config that runs each of [rules], file and package rules
@@ -124,13 +136,32 @@ class const Config({
   /// its severity is set under `rules:` like one.
   static const String parseErrorId = 'parse-error';
 
+  /// This config for the package at [packageRoot], which takes it from
+  /// another file: it also skips the files that match any of the
+  /// [packageExclude] globs, which are relative to [packageRoot].
+  Config forPackage(String packageRoot, List<Glob> packageExclude) => Config(
+    rules: rules,
+    packageRules: packageRules,
+    parseErrorSeverity: parseErrorSeverity,
+    exclude: exclude,
+    root: root,
+    packageExclude: List.unmodifiable(packageExclude),
+    packageRoot: packageRoot,
+  );
+
   /// Whether [path], relative to the repository root, matches one of the
-  /// [exclude] globs.
-  bool excludes(String path) {
-    if (root.isEmpty) return exclude.any((glob) => glob.matches(path));
+  /// [exclude] or [packageExclude] globs.
+  bool excludes(String path) =>
+      _matches(exclude, root, path) ||
+      _matches(packageExclude, packageRoot, path);
+
+  /// Whether [path] matches one of the [globs], which are relative to
+  /// [root].
+  static bool _matches(List<Glob> globs, String root, String path) {
+    if (root.isEmpty) return globs.any((glob) => glob.matches(path));
     if (!path.startsWith('$root/')) return false;
     final relative = path.substring(root.length + 1);
-    return exclude.any((glob) => glob.matches(relative));
+    return globs.any((glob) => glob.matches(relative));
   }
 }
 
