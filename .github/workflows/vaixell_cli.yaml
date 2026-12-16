@@ -31,7 +31,7 @@ jobs:
       matrix:
         # `stable` plus the SDK lower bound from pubspec.yaml.
         sdk: [stable, 3.13.0]
-    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/dart_package.yml@v2
+    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/dart_package.yml@v2.2.0
     with:
       dart_sdk: ${{ matrix.sdk }}
       working_directory: packages/vaixell_cli

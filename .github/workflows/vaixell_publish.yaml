@@ -15,6 +15,6 @@ jobs:
   publish:
     permissions:
       id-token: write # Required for authentication using OIDC
-    uses: dart-lang/setup-dart/.github/workflows/publish.yml@v1
+    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/dart_pub_publish.yml@v2.2.0
     with:
-      working-directory: packages/vaixell
+      working_directory: packages/vaixell

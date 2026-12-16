@@ -1,10 +1,22 @@
 version: 2
+# Every ecosystem is updated once a week in a single pull request, so the
+# workflows of every package run once for all the updates of the week.
 updates:
+  # The actions and the reusable workflows, pinned to a release.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "daily"
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+  # The workspace: both packages share the `pubspec.lock` of the root.
   - package-ecosystem: "pub"
     directory: "/"
     schedule:
-      interval: "daily"
+      interval: "weekly"
+    groups:
+      pub:
+        patterns:
+          - "*"

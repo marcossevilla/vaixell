@@ -18,12 +18,25 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       pull-requests: read
-    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/semantic_pull_request.yml@v2
+    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/semantic_pull_request.yml@v2.2.0
 
   spell-check:
-    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/spell_check.yml@v2
+    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/spell_check.yml@v2.2.0
     with:
       includes: |
         **/*.md
         .*/**/*.md
       modified_files_only: false
+
+  # Checks the workflows: pinned actions, permissions and injections.
+  zizmor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 📚 Git Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 🛡️ Lint the Workflows
+        run: pipx run zizmor==1.33.1 --offline .github/workflows

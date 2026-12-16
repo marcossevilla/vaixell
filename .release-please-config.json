@@ -24,14 +24,15 @@
       "release-type": "dart",
       "package-name": "vaixell",
       "initial-version": "0.1.0",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": ["pubspec.yaml"]
     },
     "packages/vaixell_cli": {
       "release-type": "dart",
       "package-name": "vaixell_cli",
       "initial-version": "0.1.0",
       "changelog-path": "CHANGELOG.md",
-      "extra-files": ["lib/src/version.dart", "README.md"]
+      "extra-files": ["lib/src/version.dart", "README.md", "pubspec.yaml"]
     }
   }
 }
