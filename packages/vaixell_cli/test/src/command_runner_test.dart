@@ -232,7 +232,7 @@ void main() {
         // does not support.
         final pubspec = File('pubspec.yaml').readAsStringSync();
         final version = RegExp(
-          r'^version: (\S+)$',
+          r'^version: (\S+)',
           multiLine: true,
         ).firstMatch(pubspec)!.group(1);
         expect(VaixellCommandRunner.packageVersion, equals(version));
