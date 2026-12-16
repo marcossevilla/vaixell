@@ -23,6 +23,15 @@ const _allowedImports = <String, Set<String>>{
   'baseline': {},
   'discovery': {'options', 'source'},
   'git': {},
+  'plugin': {
+    'config',
+    'engine',
+    'model',
+    'options',
+    'rules',
+    'source',
+    'violation',
+  },
   'check': {
     'baseline',
     'config',
@@ -30,6 +39,7 @@ const _allowedImports = <String, Set<String>>{
     'engine',
     'git',
     'options',
+    'plugin',
     'report',
     'rules',
     'source',
@@ -118,6 +128,7 @@ const _allowedForeignTypes = {
   'Exception',
   'Error',
   'StringSink',
+  'IOSink',
   'Uri',
   'Directory',
   'File',
@@ -300,7 +311,11 @@ void main() {
       expect(violations, isEmpty);
     });
 
-    for (final library in ['lib/vaixell.dart', 'lib/testing.dart']) {
+    for (final library in [
+      'lib/vaixell.dart',
+      'lib/testing.dart',
+      'lib/plugin.dart',
+    ]) {
       test('$library shows what it exports', () {
         final unit = parseString(content: File(library).readAsStringSync())
             .unit;
