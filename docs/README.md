@@ -5,6 +5,9 @@ vaixell checks Dart files by parsing them, without resolving types or running
 `vaixell:` config, enables every rule below at its default severity, except
 `forbidden-import`, which does nothing until config says what to forbid.
 
+To run rules of your own next to these, see
+[Write your own rule](custom-rules.md).
+
 It checks the Dart files in a package's `lib/`. To check other directories,
 or to say which files one rule checks, see
 [Which files are checked](#which-files-are-checked).

@@ -25,6 +25,10 @@ This installs the `vaixell` executable.
 See the [rules documentation][rules_link] for every supported rule and how to
 configure them.
 
+To write rules of your own, test them with `package:vaixell/testing.dart` and
+run them with `VaixellCommandRunner(rules: …)`, see
+[Write your own rule][custom_rules_link].
+
 ## Running Tests with coverage 🧪
 
 To run all unit tests use the following command:
@@ -50,6 +54,7 @@ $ open coverage/index.html
 
 [coverage_badge]: coverage_badge.svg
 [vaixell_cli_link]: https://github.com/marcossevilla/vaixell/tree/main/packages/vaixell_cli
+[custom_rules_link]: https://github.com/marcossevilla/vaixell/blob/main/docs/custom-rules.md
 [rules_link]: https://github.com/marcossevilla/vaixell/tree/main/docs
 [license_badge]: https://img.shields.io/badge/license-MIT-blue.svg
 [license_link]: https://opensource.org/licenses/MIT
