@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.1.0-dev.4](https://github.com/marcossevilla/vaixell/compare/vaixell-v0.1.0-dev.3...vaixell-v0.1.0-dev.4) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* add exports, parts and combinators to the model ([#128](https://github.com/marcossevilla/vaixell/issues/128))
+
+### Features
+
+* add allow option and exemptions to static-method ([#139](https://github.com/marcossevilla/vaixell/issues/139)) ([2709fd3](https://github.com/marcossevilla/vaixell/commit/2709fd36a5b3e24f2a771dc3b4e53a028d8e1a10)), refs [#133](https://github.com/marcossevilla/vaixell/issues/133) [#98](https://github.com/marcossevilla/vaixell/issues/98) [#117](https://github.com/marcossevilla/vaixell/issues/117)
+* add exports, parts and combinators to the model ([#128](https://github.com/marcossevilla/vaixell/issues/128)) ([a0dfd3b](https://github.com/marcossevilla/vaixell/commit/a0dfd3b7b8c46561dfd550b8b5320573822544be))
+* add the plugin protocol library ([#151](https://github.com/marcossevilla/vaixell/issues/151)) ([49743f9](https://github.com/marcossevilla/vaixell/commit/49743f92bc373b761efed48b9be0bda2ebe67f7e))
+* honor package analyzer excludes and underscore ignore ids ([#138](https://github.com/marcossevilla/vaixell/issues/138)) ([13a070f](https://github.com/marcossevilla/vaixell/commit/13a070f2cd836fe3cf34a3523d3f68f1434e5e8c))
+* read plugins from the root config ([#152](https://github.com/marcossevilla/vaixell/issues/152)) ([2b5e9ad](https://github.com/marcossevilla/vaixell/commit/2b5e9ada0e65368ec18767a5a653cc7bf57fd619))
+* run plugins and report their findings ([#153](https://github.com/marcossevilla/vaixell/issues/153)) ([7e9ecd4](https://github.com/marcossevilla/vaixell/commit/7e9ecd452c357f014e9ee5bd343fea6ca775c692))
+
+
+### Bug Fixes
+
+* **vaixell:** set the version of the package to 0.1.0-dev.3 ([#146](https://github.com/marcossevilla/vaixell/issues/146)) ([f5b2a6d](https://github.com/marcossevilla/vaixell/commit/f5b2a6dbe7d1a1e0ee6671bda5023a578edb492a))
+
 ## [0.1.0-dev.3](https://github.com/marcossevilla/vaixell/compare/vaixell-v0.1.0-dev.2...vaixell-v0.1.0-dev.3) (2026-12-08)
 
 
